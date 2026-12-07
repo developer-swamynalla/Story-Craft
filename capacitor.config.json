@@ -1,0 +1,12 @@
+{
+  "appId": "com.storycraft",
+  "appName": "Story Craft",
+  "webDir": "dist/story-craft/browser",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
