@@ -49,7 +49,12 @@ export class WindowSize {
       if (up) requestAnimationFrame(() => requestAnimationFrame(revealFocused));
     });
     // Hide the bottom bar as soon as a text box is tapped, so the screen changes once rather than twice.
-    document.addEventListener('focusin', e => { if (nativeKb != null && isText(e.target as Element)) this.keyboard.set(true); });
+    document.addEventListener('focusin', e => {
+      if (!isText(e.target as Element)) return;
+      if (nativeKb != null) this.keyboard.set(true);
+      // Moving to another box while the keyboard is already open: bring it out from under the keyboard or a bottom bar.
+      if (nativeKb || (nativeKb == null && this.keyboard())) setTimeout(revealFocused, 80);
+    });
     document.addEventListener('focusout', () => setTimeout(() => { if (nativeKb === false && !isText(document.activeElement)) this.keyboard.set(false); }, 200));
   }
 }
@@ -69,15 +74,19 @@ function visibleBottom(): number {
 export function revealFocused() {
   const el = document.activeElement as HTMLElement | null;
   if (!el || !isText(el)) return;
-  const bottom = visibleBottom();
+  const scroller = scrollParent(el);
+  // The visible area is the scrolling part of the screen above the keyboard: a top bar, or a bottom bar such as
+  // New movie's Cancel / Create (which sits just above the keyboard), must not cover the box.
+  const box = scroller?.getBoundingClientRect();
+  const bottom = Math.min(visibleBottom(), box?.bottom ?? Infinity);
+  const top = Math.max(56, box?.top ?? 0);
   const r = el.getBoundingClientRect();
   // For a tall box, the caret's line is what matters: approximate it with the box's last visible line.
   const lh = parseFloat(getComputedStyle(el).lineHeight) || 24;
-  const caretBottom = r.height > bottom * 0.5 ? Math.min(r.bottom, r.top + caretOffset(el, lh) + lh) : r.bottom;
-  if (caretBottom <= bottom - 12 && r.top >= 56) return;
-  const scroller = scrollParent(el);
+  const caretBottom = r.height > (bottom - top) * 0.5 ? Math.min(r.bottom, r.top + caretOffset(el, lh) + lh) : r.bottom;
+  if (caretBottom <= bottom - 12 && r.top >= top) return;
   if (!scroller) { el.scrollIntoView({ block: 'nearest' }); return; }
-  const delta = caretBottom > bottom - 12 ? caretBottom - (bottom - 24) : r.top - 72;
+  const delta = caretBottom > bottom - 12 ? caretBottom - (bottom - 24) : r.top - (top + 16);
   scroller.scrollBy({ top: delta, behavior: 'smooth' });
 }
 
