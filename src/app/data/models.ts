@@ -8,6 +8,8 @@
  *           │               └─< character_stages (life stages, looks, personalities)
  *           ├─< dialogues / world_entries / timeline_events / production_items
  *   ideas  (independent library; optional movieId)
+ *   universes ─┬─< universe_movies >─ movies          (a shared cinematic universe; links only, never copies)
+ *              └─< universe_characters >─ characters
  *
  * Every enum is stored by its name, exactly like the Kotlin app.
  */
@@ -124,6 +126,8 @@ export interface Movie {
   concept: string; logline: string; shortSynopsis: string; detailedSynopsis: string; theme: string; targetAudience: string;
   runtimeMinutes: number | null; directorNotes: string; status: ProjectStatus; isFavorite: boolean; tags: string;
   createdAt: number; updatedAt: number; lastOpenedAt: number; deletedAt: number | null;
+  /** Format-specific details (seasons, interval, song…) as JSON; '' when none. Added in 2.5.7. */
+  formatDetails: string;
 }
 export interface StorySectionRow { id: number; movieId: number; section: StorySection; content: string; updatedAt: number; }
 export interface Scene {
@@ -153,6 +157,15 @@ export interface ProductionItem {
   id: number; movieId: number; category: ProductionCategory; title: string; person: string; details: string; dateLabel: string;
   cost: number | null; isDone: boolean; position: number; createdAt: number;
 }
+/** A shared cinematic universe. Movies and characters are connected to it, never copied or moved. */
+export interface Universe {
+  id: number; name: string; description: string; notes: string; coverPath: string | null; createdAt: number; updatedAt: number;
+}
+/** A movie connected to a universe; [position] is its place in the universe's order. */
+export interface UniverseMovie { universeId: number; movieId: number; position: number; addedAt: number; }
+/** A character connected to a universe. */
+export interface UniverseCharacter { universeId: number; characterId: number; addedAt: number; }
+
 export interface Idea {
   id: number; type: IdeaType; title: string; content: string; imagePath: string | null; movieId: number | null; isFavorite: boolean;
   tags: string; createdAt: number; updatedAt: number; deletedAt: number | null;
@@ -165,8 +178,12 @@ export function newMovie(p: Partial<Movie> & { title: string }): Movie {
   return {
     id: 0, alternativeTitle: '', posterPath: null, genre: '', language: '', format: '', concept: '', logline: '', shortSynopsis: '',
     detailedSynopsis: '', theme: '', targetAudience: '', runtimeMinutes: null, directorNotes: '', status: 'NEW_IDEA', isFavorite: false, tags: '',
-    createdAt: t, updatedAt: t, lastOpenedAt: 0, deletedAt: null, ...p,
+    createdAt: t, updatedAt: t, lastOpenedAt: 0, deletedAt: null, formatDetails: '', ...p,
   };
+}
+export function newUniverse(p: Partial<Universe> & { name: string }): Universe {
+  const t = now();
+  return { id: 0, description: '', notes: '', coverPath: null, createdAt: t, updatedAt: t, ...p };
 }
 export function newScene(p: Partial<Scene> & { movieId: number; position: number; sceneNumber: number }): Scene {
   const t = now();
@@ -209,7 +226,7 @@ export function newIdea(p: Partial<Idea> & { title: string }): Idea {
 /** Field order of every record, exactly as the Kotlin classes declare them (used for backups and Drive sync). */
 export const FIELD_ORDER: Record<string, string[]> = {
   movies: ['id', 'title', 'alternativeTitle', 'posterPath', 'genre', 'language', 'format', 'concept', 'logline', 'shortSynopsis', 'detailedSynopsis', 'theme',
-    'targetAudience', 'runtimeMinutes', 'directorNotes', 'status', 'isFavorite', 'tags', 'createdAt', 'updatedAt', 'lastOpenedAt', 'deletedAt'],
+    'targetAudience', 'runtimeMinutes', 'directorNotes', 'status', 'isFavorite', 'tags', 'createdAt', 'updatedAt', 'lastOpenedAt', 'deletedAt', 'formatDetails'],
   story: ['id', 'movieId', 'section', 'content', 'updatedAt'],
   scenes: ['id', 'movieId', 'position', 'sceneNumber', 'title', 'intExt', 'location', 'timeOfDay', 'isFlashback', 'description', 'action', 'dialogueNotes',
     'emotionalTone', 'purpose', 'durationMinutes', 'directorNotes', 'continuityNotes', 'script', 'createdAt', 'updatedAt'],
@@ -224,7 +241,16 @@ export const FIELD_ORDER: Record<string, string[]> = {
   timeline: ['id', 'movieId', 'position', 'whenLabel', 'title', 'description'],
   production: ['id', 'movieId', 'category', 'title', 'person', 'details', 'dateLabel', 'cost', 'isDone', 'position', 'createdAt'],
   ideas: ['id', 'type', 'title', 'content', 'imagePath', 'movieId', 'isFavorite', 'tags', 'createdAt', 'updatedAt', 'deletedAt'],
+  universes: ['id', 'name', 'description', 'notes', 'coverPath', 'createdAt', 'updatedAt'],
+  universe_movies: ['universeId', 'movieId', 'position', 'addedAt'],
+  universe_characters: ['universeId', 'characterId', 'addedAt'],
 };
+
+/**
+ * Fields added after 2.5.6 that are left out of backups and Drive sync while they are empty, so records that don't
+ * use them look exactly as before (older devices see no change, and nothing is re-sent after updating).
+ */
+export const OMIT_WHEN_EMPTY: Record<string, string[]> = { movies: ['formatDetails'] };
 
 /** Fills missing fields with the app's defaults (records from older backups or the other app). */
 export const DEFAULTS: Record<string, () => any> = {
@@ -240,6 +266,9 @@ export const DEFAULTS: Record<string, () => any> = {
   timeline: () => newTimelineEvent({ movieId: 0, position: 0, title: '' }),
   production: () => newProductionItem({ movieId: 0, category: 'NOTE', title: '' }),
   ideas: () => newIdea({ title: '' }),
+  universes: () => newUniverse({ name: '' }),
+  universe_movies: () => ({ universeId: 0, movieId: 0, position: 0, addedAt: now() }),
+  universe_characters: () => ({ universeId: 0, characterId: 0, addedAt: now() }),
 };
 
 /** Puts a record's fields in the Kotlin order, with defaults for anything missing. */

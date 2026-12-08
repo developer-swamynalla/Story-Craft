@@ -1,16 +1,16 @@
 import { Component, computed, effect, ElementRef, inject, input, OnInit, signal, viewChild } from '@angular/core';
 import { SearchKind, SearchKinds, SearchRepository, SearchResult } from '../data/search';
-import { EmptyState, FilterChips } from '../ui/common';
+import { EmptyState, FilterChips, ScValue } from '../ui/common';
 import { Nav } from '../ui/nav';
 
 @Component({
-  selector: 'sc-search', standalone: true, imports: [EmptyState, FilterChips],
+  selector: 'sc-search', standalone: true, imports: [EmptyState, FilterChips, ScValue],
   template: `<div class="screen">
     <div class="topbar">
       <button class="icon-btn" aria-label="Back" (click)="nav.back()"><span class="mi">arrow_back</span></button>
       <div class="sbox">
         <span class="mi c-variant">search</span>
-        <input #box [value]="query()" (input)="query.set($any($event.target).value)" placeholder="Search everything" aria-label="Search everything" enterkeyhint="search" />
+        <input #box [scValue]="query()" (input)="query.set($any($event.target).value)" placeholder="Search everything" aria-label="Search everything" enterkeyhint="search" />
         @if (query()) { <button class="icon-btn s40" aria-label="Clear" (click)="query.set(''); box.focus()"><span class="mi s20">close</span></button> }
       </div>
     </div>

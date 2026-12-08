@@ -10,7 +10,7 @@ import { GoogleAuth, SIGN_IN_AGAIN } from '../sync/drive';
 import { EmptyState, ProfileAvatar, WindowSize } from '../ui/common';
 import { Nav, TopRoute } from '../ui/nav';
 import { showToast } from '../platform/platform';
-import { MovieRow, NewMovieDialog } from './movie-parts';
+import { MovieRow, NewMovie, NewMovieDialog } from './movie-parts';
 import { ProjectStatus } from '../data/models';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -253,8 +253,8 @@ export class HomeScreen {
   lastLine(l: Movie) {
     return l.lastOpenedAt > 0 ? `${ProjectStatus[l.status]} · opened ${Dates.relative(l.lastOpenedAt)}` : `${ProjectStatus[l.status]} · edited ${Dates.relative(l.updatedAt)}`;
   }
-  async create(e: { title: string; genre: string; concept: string }) {
-    const id = await this.studio.createMovie(e.title, e.genre, '', e.concept);
+  async create(e: NewMovie) {
+    const id = await this.studio.createMovie(e.title, e.genre, '', e.concept, { language: e.language, format: e.format, formatDetails: e.formatDetails, runtimeMinutes: e.runtimeMinutes });
     this.nav.workspace(id, 'OVERVIEW');
   }
 }

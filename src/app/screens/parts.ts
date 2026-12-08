@@ -1,19 +1,21 @@
-import { Component, computed, HostListener, inject, input, OnInit, output, signal } from '@angular/core';
+import { Component, computed, ElementRef, HostListener, inject, input, OnInit, output, signal, ViewChild } from '@angular/core';
 import { Character, CHARACTER_CATEGORIES, CharacterCategory, Dialogue, DIALOGUE_CATEGORIES, DialogueCategory, Scene } from '../data/models';
 import { ScreenplayFormatter } from '../domain/screenplay';
 import { ExportedFile, ExportKinds, ExportManager, ExportRequest } from '../export/export-manager';
 import { copyToClipboard, deviceWord, saveFile, shareFile, showToast } from '../platform/platform';
-import { Dialog, Field, LocalImage, Picker } from '../ui/common';
+import { Dialog, Field, isTopOverlay, LocalImage, Picker, Portal } from '../ui/common';
 
 /** A bottom sheet (scrim, rounded top, drag handle). Tapping outside or Escape closes it. */
 @Component({
-  selector: 'sc-sheet', standalone: true,
-  template: `<div class="sheet-scrim" (click)="dismiss.emit()"><div class="sheet" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+  selector: 'sc-sheet', standalone: true, imports: [Portal],
+  template: `<div #scrim scPortal class="sheet-scrim" (click)="dismiss.emit()"><div class="sheet" [class.tall]="tall()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
     <div class="handle"></div><ng-content /></div></div>`,
 })
 export class Sheet {
+  tall = input(false);
   dismiss = output<void>();
-  @HostListener('document:keydown.escape') esc() { this.dismiss.emit(); }
+  @ViewChild('scrim') scrim?: ElementRef<HTMLElement>;
+  @HostListener('document:keydown.escape') esc() { if (isTopOverlay(this.scrim?.nativeElement ?? null)) this.dismiss.emit(); }
 }
 
 const iconFor = (ext: string) => (ext === 'pdf' ? 'picture_as_pdf' : ext === 'json' ? 'code' : ext === 'zip' ? 'folder_zip' : 'description');

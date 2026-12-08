@@ -43,11 +43,11 @@ After the first visit it also works with no internet.
 
 ## Moving stories between the app and the web version
 
-The backup file is the same format. In the phone app, go to Settings > Backup & restore and save a backup. In the web version, go to Settings > Backup & restore, tap Restore, and pick that file. It works the other way too.
+The backup file is the same format. In the phone app, go to Settings > Backup & restore and save a backup. In the web version, go to Settings > Backup & restore, tap Restore, and pick that file. It works the other way too. Universes (added in 2.5.7) travel in backups and Drive sync; older versions of the app simply ignore them.
 
 ## Where things are in the code
 
-- `src/app/screens/` holds one file per screen (home, movies, ideas, library, settings, workspace tabs, story, screenplay, scene, character, search, voice notes).
+- `src/app/screens/` holds one file per screen (home, movies, ideas, library, settings, workspace tabs, story, screenplay, scene, character, search, voice notes, universes). `src/app/domain/formats.ts` describes each film format: its extra fields and its story structure.
 - `src/app/data/` holds the database (IndexedDB through Dexie, same tables as the app), settings, backup and search.
 - `src/app/sync/` holds Google Drive sync (same file and merge rules as the app, so phone, tablet and web can share one Drive).
 - `src/app/export/` makes PDF and text exports.
@@ -58,7 +58,7 @@ Built with Angular 22 (standalone components and signals), Dexie, jsPDF and JSZi
 
 ## Android APK (the same app wrapped with Capacitor)
 
-The Android app (2.5.6) is this Angular app packaged for Android as **Story Craft** (`com.storycraft`, versionCode 32). It is signed with the same release key as the native Story Craft app, so it installs as an update of it, and Google Drive sign-in uses the Android OAuth client already set up for that key.
+The Android app (2.5.7) is this Angular app packaged for Android as **Story Craft** (`com.storycraft`, versionCode 33). It is signed with the same release key as the native Story Craft app, so it installs as an update of it, and Google Drive sign-in uses the Android OAuth client already set up for that key.
 
 On the phone, Google sign-in uses Android's own Google screen (android/app/src/main/java/com/storycraft/GoogleDrivePlugin.java), voice typing uses the phone's Google speech service, and Share and Save use Android's share sheet and the Documents/Story Craft folder.
 

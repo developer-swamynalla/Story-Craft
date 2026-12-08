@@ -19,43 +19,102 @@ import { pickImage } from '../platform/platform';
 @Injectable({ providedIn: 'root' })
 export class WindowSize {
   readonly width = signal(window.innerWidth);
+  /** The window height without the keyboard, so layouts never switch (tablet ↔ phone) when the keyboard opens. */
   readonly height = signal(window.innerHeight);
   readonly wide = computed(() => this.width() >= 600);
   /** Tablet layouts (two-column Home, even Story grid, side list in the workspace): both sides at least 600px. */
   readonly tablet = computed(() => Math.min(this.width(), this.height()) >= 600);
   /** True while the on-screen keyboard is up (the bottom bar hides, like the app). */
   readonly keyboard = signal(false);
+  /** Height of the Android keyboard in CSS px (0 on the web, where the browser resizes the page itself). */
+  readonly keyboardHeight = signal(0);
   constructor() {
     const vv = window.visualViewport;
-    // In the Android app the page itself shrinks above the keyboard, and the app says when the keyboard is up.
+    // In the Android app the keyboard height comes from the app (the page itself is not resized, so it never jumps).
     let nativeKb: boolean | null = null;
     const update = () => {
-      this.width.set(window.innerWidth); this.height.set(window.innerHeight);
-      if (nativeKb == null && vv) this.keyboard.set(window.innerHeight - vv.height > 150);
+      const w = window.innerWidth, h = window.innerHeight;
+      // While typing, a shorter window is the keyboard, not a new screen size: keep the old height.
+      const typing = isText(document.activeElement);
+      if (w !== this.width()) { this.width.set(w); this.height.set(h); }
+      else if (!typing || h > this.height()) this.height.set(h);
+      if (nativeKb == null && vv) this.keyboard.set(window.innerHeight - vv.height > 150 || (typing && h < this.height() - 150));
     };
-    window.addEventListener('resize', update);
-    vv?.addEventListener('resize', update);
+    window.addEventListener('resize', update, { passive: true });
+    vv?.addEventListener('resize', update, { passive: true });
     window.addEventListener('nativekeyboard', (e: any) => {
-      nativeKb = !!e.detail; this.keyboard.set(nativeKb); update();
-      // One gentle scroll, only if the box is still hidden after the page has settled.
-      if (nativeKb) setTimeout(revealFocused, 120);
+      const d = e.detail; const up = typeof d === 'object' && d ? !!d.up : !!d; const px = typeof d === 'object' && d ? Number(d.height) || 0 : 0;
+      nativeKb = up; this.keyboard.set(up); this.keyboardHeight.set(up ? px : 0);
+      // One gentle scroll, only if the box is hidden behind the keyboard once the page has settled.
+      if (up) requestAnimationFrame(() => requestAnimationFrame(revealFocused));
     });
     // Hide the bottom bar as soon as a text box is tapped, so the screen changes once rather than twice.
-    const isText = (el: Element | null) => el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'file', 'range', 'color'].includes(el.type)) || (el as HTMLElement | null)?.isContentEditable;
     document.addEventListener('focusin', e => { if (nativeKb != null && isText(e.target as Element)) this.keyboard.set(true); });
     document.addEventListener('focusout', () => setTimeout(() => { if (nativeKb === false && !isText(document.activeElement)) this.keyboard.set(false); }, 200));
   }
 }
 
-/** Scrolls the focused text box into view when it sits under the keyboard (or off the top). */
+function isText(el: Element | null): boolean {
+  return el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'file', 'range', 'color', 'submit'].includes(el.type))
+    || !!(el as HTMLElement | null)?.isContentEditable;
+}
+
+/** The bottom of the visible area: above the Android keyboard, or the browser's visual viewport. */
+function visibleBottom(): number {
+  const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0;
+  return Math.min(window.visualViewport?.height ?? window.innerHeight, window.innerHeight - kb);
+}
+
+/** Scrolls the focused text box into view when it sits under the keyboard (or off the top). Never moves anything when it is visible. */
 export function revealFocused() {
   const el = document.activeElement as HTMLElement | null;
-  if (!el || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el.isContentEditable)) return;
-  const h = window.visualViewport?.height ?? window.innerHeight;
+  if (!el || !isText(el)) return;
+  const bottom = visibleBottom();
   const r = el.getBoundingClientRect();
-  if (r.bottom <= h - 12 && r.top >= 56) return;
-  // A tall box: bring its lower part (where the cursor usually is) into view; a small one: just above the keyboard.
-  el.scrollIntoView({ block: r.height > h * 0.5 ? 'end' : 'nearest', behavior: 'smooth' });
+  // For a tall box, the caret's line is what matters: approximate it with the box's last visible line.
+  const lh = parseFloat(getComputedStyle(el).lineHeight) || 24;
+  const caretBottom = r.height > bottom * 0.5 ? Math.min(r.bottom, r.top + caretOffset(el, lh) + lh) : r.bottom;
+  if (caretBottom <= bottom - 12 && r.top >= 56) return;
+  const scroller = scrollParent(el);
+  if (!scroller) { el.scrollIntoView({ block: 'nearest' }); return; }
+  const delta = caretBottom > bottom - 12 ? caretBottom - (bottom - 24) : r.top - 72;
+  scroller.scrollBy({ top: delta, behavior: 'smooth' });
+}
+
+/** Rough top offset of the caret inside a text box (line count before the caret × line height). */
+function caretOffset(el: HTMLElement, lh: number): number {
+  if (!(el instanceof HTMLTextAreaElement)) return 0;
+  const before = el.value.slice(0, el.selectionStart ?? el.value.length);
+  const cols = Math.max(10, Math.floor(el.clientWidth / (lh * 0.45)));
+  return before.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / cols)), 0) * lh - lh;
+}
+
+export function scrollParent(el: HTMLElement | null): HTMLElement | null {
+  for (let p = el?.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
+}
+
+/** True when the browser sizes text boxes to their content by itself (Chrome 123+, current Android WebView). */
+export const FIELD_SIZING = typeof CSS !== 'undefined' && !!CSS.supports?.('field-sizing', 'content');
+if (FIELD_SIZING) document.documentElement.classList.add('field-sizing');
+
+/**
+ * Sets an input's text from code without touching it while the user types: the box is only written when its text
+ * really differs (writing the same text again can break the keyboard's word composition and move the caret).
+ */
+@Directive({ selector: 'input[scValue], textarea[scValue]', standalone: true })
+export class ScValue {
+  scValue = input<string | null | undefined>('');
+  private el = inject(ElementRef<HTMLInputElement | HTMLTextAreaElement>);
+  constructor() {
+    effect(() => {
+      const v = this.scValue() ?? ''; const el = this.el.nativeElement as HTMLInputElement;
+      if (el.value !== v) { el.value = v; el.dispatchEvent(new Event('sc-value')); }
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -63,21 +122,61 @@ export function revealFocused() {
 // ---------------------------------------------------------------------------------------------
 
 @Directive({ selector: 'textarea[autosize]', standalone: true })
-export class AutosizeDirective implements AfterViewInit {
+export class AutosizeDirective implements AfterViewInit, OnDestroy {
   minRows = input(1, { alias: 'autosize' });
   private el = inject(ElementRef<HTMLTextAreaElement>);
-  constructor() { effect(() => { this.minRows(); queueMicrotask(() => this.resize()); }); }
-  ngAfterViewInit() { this.resize(); new ResizeObserver(() => this.resize()).observe(this.el.nativeElement); }
-  @HostListener('input') resize() {
+  private ro?: ResizeObserver;
+  private lastWidth = 0;
+  private metrics: { lh: number; pad: number } | null = null;
+  constructor() { effect(() => { this.minRows(); queueMicrotask(() => this.setMin()); }); }
+  ngAfterViewInit() {
     const t = this.el.nativeElement as HTMLTextAreaElement;
-    const lh = parseFloat(getComputedStyle(t).lineHeight) || 24;
-    const pad = parseFloat(getComputedStyle(t).paddingTop) + parseFloat(getComputedStyle(t).paddingBottom);
-    t.style.height = 'auto';
-    t.style.height = Math.max(t.scrollHeight, lh * (this.minRows() || 1) + pad) + 'px';
+    t.rows = 1;
+    this.setMin();
+    if (!FIELD_SIZING) {
+      this.resize();
+      // Only a new width can change the height; reacting to every size change would loop.
+      this.ro = new ResizeObserver(e => { const w = e[0]?.contentRect.width ?? 0; if (Math.abs(w - this.lastWidth) > 1) { this.lastWidth = w; this.resize(); } });
+      this.ro.observe(t);
+      t.addEventListener('sc-value', () => this.resize());
+    }
+  }
+  ngOnDestroy() { this.ro?.disconnect(); }
+  private measure() {
+    if (!this.metrics) {
+      const cs = getComputedStyle(this.el.nativeElement);
+      this.metrics = { lh: parseFloat(cs.lineHeight) || 24, pad: parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) };
+    }
+    return this.metrics;
+  }
+  /** The smallest height: [minRows] lines. With field sizing the browser grows the box with the text, with no script at all. */
+  private setMin() {
+    const t = this.el.nativeElement as HTMLTextAreaElement; if (!t.isConnected) return;
+    const m = this.measure();
+    t.style.minHeight = m.lh * (this.minRows() || 1) + m.pad + 'px';
+  }
+  @HostListener('input') resize() {
+    if (FIELD_SIZING) return;
+    growTextarea(this.el.nativeElement);
   }
 }
+
+/**
+ * Fallback for older WebViews: fits a text box to its text while keeping the page still (measuring with height:auto
+ * would briefly shrink the page and make the scroll position jump).
+ */
+export function growTextarea(t: HTMLTextAreaElement) {
+  if (FIELD_SIZING) return;
+  const sc = scrollParent(t); const top = sc?.scrollTop ?? 0;
+  const prev = t.style.height;
+  t.style.height = 'auto';
+  const h = t.scrollHeight;
+  t.style.height = prev;
+  if (prev !== h + 'px') t.style.height = h + 'px';
+  if (sc && sc.scrollTop !== top) sc.scrollTop = top;
+}
 /** Lets code refresh an auto-sized box after setting its value. */
-export function resizeLater(el: HTMLTextAreaElement | null) { if (el) setTimeout(() => el.dispatchEvent(new Event('input')), 0); }
+export function resizeLater(el: HTMLTextAreaElement | null) { if (el) setTimeout(() => el.dispatchEvent(new Event('sc-value')), 0); }
 
 // ---------------------------------------------------------------------------------------------
 // Mic button and text fields
@@ -99,10 +198,10 @@ export class MicButton {
 
 /** Rounded search box used on every list (My movies, Ideas, Library): soft pill with an icon and a clear button. */
 @Component({
-  selector: 'sc-search', standalone: true,
+  selector: 'sc-search', standalone: true, imports: [ScValue],
   template: `<label class="search-pill" [class.focused]="focused()">
     <span class="mi s22 c-primary">search</span>
-    <input #box type="search" [value]="value()" [placeholder]="placeholder()" (input)="value.set($any($event.target).value)" enterkeyhint="search"
+    <input #box type="search" [scValue]="value()" [placeholder]="placeholder()" (input)="value.set($any($event.target).value)" enterkeyhint="search"
       (focus)="focused.set(true)" (blur)="focused.set(false)" [attr.aria-label]="placeholder()" autocapitalize="none" autocomplete="off" spellcheck="false" />
     @if (value()) { <button type="button" class="icon-btn s36" (mousedown)="$event.preventDefault()" (click)="clear()" aria-label="Clear"><span class="mi s20">close</span></button> }
   </label>`,
@@ -123,16 +222,16 @@ export class SearchBox implements AfterViewInit {
  * the text and get a microphone; titles, names and search boxes don't.
  */
 @Component({
-  selector: 'sc-field', standalone: true, imports: [AutosizeDirective, MicButton],
+  selector: 'sc-field', standalone: true, imports: [AutosizeDirective, MicButton, ScValue],
   template: `
   <div class="of" [class.r12]="rounded()" [class.filledbg]="rounded()" [class.has-label]="!!label()" [class.floated]="floated()" [class.multi]="multi()" [class.with-lead]="!!lead()">
     @if (lead()) { <span class="lead"><span class="mi mo">{{lead()}}</span></span> }
     <div class="in-wrap">
       @if (multi()) {
-        <textarea #box [autosize]="minLines()" [value]="value()" [placeholder]="placeholder() || ''" (input)="onInput($event)" (focus)="focused.set(true)" (blur)="focused.set(false)"
+        <textarea #box [autosize]="minLines()" [scValue]="value()" [placeholder]="placeholder() || ''" (input)="onInput($event)" (focus)="focused.set(true)" (blur)="focused.set(false)"
           [attr.inputmode]="inputMode()" [attr.autocapitalize]="caps()" [attr.aria-label]="label() || placeholder()"></textarea>
       } @else {
-        <input #box [type]="type()" [value]="value()" [placeholder]="placeholder() || ''" (input)="onInput($event)" (focus)="focused.set(true)" (blur)="focused.set(false)"
+        <input #box [type]="type()" [scValue]="value()" [placeholder]="placeholder() || ''" (input)="onInput($event)" [attr.enterkeyhint]="enterHint()" (focus)="focused.set(true)" (blur)="focused.set(false)"
           [attr.inputmode]="inputMode()" [attr.autocapitalize]="caps()" [attr.aria-label]="label() || placeholder()" (keydown.enter)="enter.emit()" />
       }
     </div>
@@ -156,13 +255,14 @@ export class Field {
   type = input('text');
   inputMode = input<string | null>(null);
   caps = input<string>('sentences');
+  enterHint = input<string | null>(null);
   enter = output<void>();
   focused = signal(false);
   floated = computed(() => this.focused() || !!this.value() || (!!this.placeholder() && !this.label()));
   @ViewChild('box') box?: ElementRef<HTMLInputElement | HTMLTextAreaElement>;
 
   onInput(e: Event) { this.value.set((e.target as HTMLInputElement).value); }
-  set(v: string) { this.value.set(v); if (this.box) { this.box.nativeElement.value = v; this.box.nativeElement.dispatchEvent(new Event('input')); } }
+  set(v: string) { this.value.set(v); if (this.box && this.box.nativeElement.value !== v) { this.box.nativeElement.value = v; this.box.nativeElement.dispatchEvent(new Event('sc-value')); } }
   focus() { this.box?.nativeElement.focus(); }
   insert(heard: string) {
     const el = this.box?.nativeElement;
@@ -175,16 +275,16 @@ export class Field {
 
 /** A light, filled input: a small label above a soft rounded box (Overview and character pages). */
 @Component({
-  selector: 'sc-soft-field', standalone: true, imports: [AutosizeDirective, MicButton],
+  selector: 'sc-soft-field', standalone: true, imports: [AutosizeDirective, MicButton, ScValue],
   template: `
   <div class="soft-field">
     <div class="lbl">{{label()}}</div>
     <div class="soft-box" [class.multi]="minLines() > 1">
       @if (minLines() > 1) {
-        <textarea #box [autosize]="minLines()" [value]="value()" [placeholder]="placeholder()" (input)="value.set($any($event.target).value)" [attr.aria-label]="label()"></textarea>
+        <textarea #box [autosize]="minLines()" [scValue]="value()" [placeholder]="placeholder()" (input)="value.set($any($event.target).value)" [attr.aria-label]="label()"></textarea>
         <sc-mic (heard)="insert($event)" />
       } @else {
-        <input #box [value]="value()" [placeholder]="placeholder()" (input)="onInput($event)" [attr.inputmode]="numeric() ? 'numeric' : null"
+        <input #box [scValue]="value()" [placeholder]="placeholder()" (input)="onInput($event)" [attr.inputmode]="numeric() ? 'numeric' : null" [attr.enterkeyhint]="'next'"
           [attr.autocapitalize]="caps()" [attr.aria-label]="label()" />
       }
     </div>
@@ -208,7 +308,7 @@ export class SoftField {
     const el = this.box?.nativeElement; const v = this.value();
     const r = insertSpoken(v, el?.selectionStart ?? v.length, el?.selectionEnd ?? v.length, heard, false);
     this.value.set(r.text);
-    if (el) { el.value = r.text; el.dispatchEvent(new Event('input')); setTimeout(() => { el.focus(); el.setSelectionRange(r.cursor, r.cursor); }, 0); }
+    if (el) { el.value = r.text; el.dispatchEvent(new Event('sc-value')); setTimeout(() => { el.focus(); el.setSelectionRange(r.cursor, r.cursor); }, 0); }
   }
 }
 
@@ -216,42 +316,136 @@ export class SoftField {
 // Menus and pickers
 // ---------------------------------------------------------------------------------------------
 
-/** A dropdown menu that opens next to the element that was tapped. */
+/**
+ * A dropdown menu that opens next to the element that was tapped. It is drawn on top of the whole app (moved to
+ * <body>), so no card, tab page or dialog can cut it off. It opens below the button when there is room, otherwise
+ * above, is never taller than the space it has, and stays inside the screen. Arrow keys move between items, Escape
+ * or a tap outside closes it, and the chosen item (class "sel") is scrolled into view.
+ */
 @Component({
   selector: 'sc-menu', standalone: true,
   template: `@if (open()) {
-    <div class="menu-catcher" (click)="close()" (contextmenu)="$event.preventDefault(); close()"></div>
-    <div class="menu" [style.top.px]="top()" [style.left.px]="left()" [style.min-width.px]="minWidth()" (click)="close()" role="menu"><ng-content /></div>
+    <div #layer class="menu-layer">
+      <div class="menu-catcher" (click)="close()" (contextmenu)="$event.preventDefault(); close()"></div>
+      <div #panel class="menu" [class.up]="up()" [class.placed]="placed()" [class.fit]="matchWidth()" [style.top.px]="top()" [style.left.px]="left()"
+        [style.min-width.px]="minWidth()" [style.max-height.px]="maxHeight()" [attr.role]="role()" (click)="onClick($event)" (keydown)="onKey($event)">
+        <ng-content /></div>
+    </div>
   }`,
 })
-export class Menu {
+export class Menu implements OnDestroy {
   open = signal(false);
-  top = signal(0); left = signal(0); minWidth = signal(112);
+  top = signal(0); left = signal(0); minWidth = signal(160); maxHeight = signal(400); up = signal(false); placed = signal(false);
   matchWidth = input(false);
+  role = input('menu');
+  closed = output<void>();
+  private anchor: HTMLElement | null = null;
+  private byKeyboard = false;
+  private layer?: HTMLElement;
+  private onScroll = (e: Event) => { if (this.layer && !this.layer.contains(e.target as Node)) this.close(); };
+  private onResize = () => this.close();
+  private onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape' && this.open()) { e.stopImmediatePropagation(); e.preventDefault(); this.close(); this.anchor?.focus?.(); } };
+
+  @ViewChild('layer') set layerRef(r: ElementRef<HTMLElement> | undefined) {
+    if (!r) return;
+    this.layer = r.nativeElement;
+    document.body.appendChild(this.layer);
+    requestAnimationFrame(() => this.place());
+  }
+  @ViewChild('panel') panel?: ElementRef<HTMLElement>;
+
   toggle(e: Event) {
     if (this.open()) { this.close(); return; }
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const w = 220, h = 360;
-    this.minWidth.set(this.matchWidth() ? r.width : 112);
-    let left = this.matchWidth() ? r.left : r.right - w; left = Math.max(8, Math.min(left, window.innerWidth - Math.max(w, this.minWidth()) - 8));
-    let top = r.bottom + 2; if (top + h > window.innerHeight) top = Math.max(8, Math.min(r.top - 2 - h, window.innerHeight - h - 8));
-    if (top < 8) top = 8;
-    this.left.set(this.matchWidth() ? Math.max(8, r.left) : left); this.top.set(top);
+    this.anchor = (e.currentTarget as HTMLElement) ?? null;
+    this.byKeyboard = (e as MouseEvent).detail === 0;
+    // A text box losing focus closes the keyboard first, so the menu is placed in the final layout.
+    const a = document.activeElement as HTMLElement | null;
+    if (a && a !== this.anchor && (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement)) a.blur();
+    this.placed.set(false);
     this.open.set(true);
+    document.addEventListener('scroll', this.onScroll, { capture: true, passive: true });
+    window.addEventListener('resize', this.onResize);
+    document.addEventListener('keydown', this.onEsc, true);
   }
-  close() { this.open.set(false); }
+
+  /** Puts the menu below (or above) its button, inside the visible screen, after measuring its real size. */
+  private place() {
+    const el = this.panel?.nativeElement; const a = this.anchor;
+    if (!el || !a || !this.open()) return;
+    const r = a.getBoundingClientRect();
+    const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0;
+    const safeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0;
+    const vw = window.innerWidth, vh = Math.min(window.visualViewport?.height ?? window.innerHeight, window.innerHeight - kb);
+    const m = 8;
+    const width = this.matchWidth() ? Math.max(r.width, 160) : Math.max(180, el.offsetWidth);
+    this.minWidth.set(this.matchWidth() ? Math.min(r.width, vw - 2 * m) : 180);
+    el.style.maxHeight = 'none';
+    const natural = el.scrollHeight;
+    const below = vh - r.bottom - m - 4, above = r.top - m - 4 - safeTop;
+    const up = natural > below && above > below;
+    const room = Math.max(120, up ? above : below);
+    const h = Math.min(natural, room);
+    this.up.set(up);
+    this.maxHeight.set(room);
+    el.style.maxHeight = '';
+    this.top.set(up ? Math.max(m + safeTop, r.top - 4 - h) : Math.min(r.bottom + 4, vh - m - h));
+    let left = this.matchWidth() ? r.left : r.right - width;
+    left = Math.max(m, Math.min(left, vw - Math.min(width, vw - 2 * m) - m));
+    this.left.set(left);
+    this.placed.set(true);
+    requestAnimationFrame(() => {
+      const sel = el.querySelector<HTMLElement>('.menu-item.sel');
+      if (sel) el.scrollTop = Math.max(0, sel.offsetTop - el.clientHeight / 2 + sel.offsetHeight / 2);
+      if (this.byKeyboard) (sel ?? el.querySelector<HTMLElement>('.menu-item'))?.focus();
+    });
+  }
+
+  onClick(e: Event) {
+    // Tapping an item (not a heading or a divider) closes the menu.
+    if ((e.target as HTMLElement).closest('.menu-item, [data-close]')) this.close();
+  }
+  onKey(e: KeyboardEvent) {
+    const items = Array.from(this.panel?.nativeElement.querySelectorAll<HTMLElement>('.menu-item:not([disabled])') ?? []);
+    if (!items.length) return;
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+    else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+    else if (e.key === 'Tab') this.close();
+  }
+  close() {
+    if (!this.open()) return;
+    document.removeEventListener('scroll', this.onScroll, true);
+    window.removeEventListener('resize', this.onResize);
+    document.removeEventListener('keydown', this.onEsc, true);
+    this.layer?.remove(); this.layer = undefined;
+    this.open.set(false);
+    this.closed.emit();
+  }
+  ngOnDestroy() { this.close(); }
 }
 
-/** A dropdown for picking one value (outlined box with a small label). */
+/**
+ * A dropdown for picking one value: an outlined box with its label on the border, exactly like the text fields
+ * next to it. The list marks the chosen value with a tick.
+ */
 @Component({
   selector: 'sc-picker', standalone: true, imports: [Menu],
   template: `
-  <button type="button" class="picker" (click)="m.toggle($event)">
-    <span class="col grow"><span class="label-small c-variant">{{label()}}</span><span class="body-large ellipsis">{{labelOf()(selected())}}</span></span>
-    <span class="mi">arrow_drop_down</span>
+  <button type="button" class="of has-label floated picker-of" [class.open]="m.open()" [class.empty]="isEmpty()" (click)="m.toggle($event)"
+    aria-haspopup="listbox" [attr.aria-expanded]="m.open()" [attr.aria-label]="label() + ': ' + text()">
+    @if (lead()) { <span class="mi mo s20 c-variant" style="margin-right:10px">{{lead()}}</span> }
+    <span class="pv ellipsis">{{text()}}</span>
+    <span class="mi caret">expand_more</span>
+    <fieldset aria-hidden="true"><legend><span>{{label()}}</span></legend></fieldset>
+    <label>{{label()}}</label>
   </button>
-  <sc-menu #m [matchWidth]="true">
-    @for (o of options(); track $index) { <button class="menu-item" (click)="selected.set(o); changed.emit(o)">{{labelOf()(o)}}</button> }
+  <sc-menu #m [matchWidth]="true" role="listbox">
+    @for (o of options(); track $index) {
+      <button type="button" class="menu-item" role="option" [class.sel]="o === selected()" [attr.aria-selected]="o === selected()" (click)="pick(o)">
+        <span class="grow ellipsis">{{labelOf()(o)}}</span>@if (o === selected()) { <span class="mi s20 check">check</span> }</button>
+    }
   </sc-menu>`,
   styles: [':host{display:block;min-width:0}'],
 })
@@ -260,20 +454,32 @@ export class Picker<T = any> {
   options = input<T[]>([]);
   selected = model<T>(null as any);
   labelOf = input<(o: T) => string>((o: any) => String(o));
+  placeholder = input('Choose');
+  lead = input('');
   changed = output<T>();
+  isEmpty = computed(() => this.selected() == null || this.selected() === '');
+  text = computed(() => (this.isEmpty() ? this.placeholder() : this.labelOf()(this.selected())));
+  pick(o: T) { if (o !== this.selected()) { this.selected.set(o); this.changed.emit(o); } }
 }
 
-/** A filled dropdown that matches the soft fields. */
+/** A filled dropdown that matches the soft fields (same height, same label, same focus colour). */
 @Component({
   selector: 'sc-soft-picker', standalone: true, imports: [Menu],
   template: `
-  <div class="soft-field">
-    <div class="lbl">{{label()}}</div>
-    <button type="button" class="soft-picker" (click)="m.toggle($event)">
-      <span class="body-large ellipsis grow">{{selected()}}</span><span class="mi c-variant">keyboard_arrow_down</span>
+  <div class="soft-field" [class.active]="m.open()">
+    @if (label()) { <div class="lbl">{{label()}}</div> }
+    <button type="button" class="soft-picker" [class.open]="m.open()" (click)="m.toggle($event)" aria-haspopup="listbox" [attr.aria-expanded]="m.open()"
+      [attr.aria-label]="label() + ': ' + (labelOf()(selected()) || placeholder())">
+      <span class="ellipsis grow" [class.ph]="!selected()">{{labelOf()(selected()) || placeholder()}}</span><span class="mi caret">expand_more</span>
     </button>
-    <sc-menu #m [matchWidth]="true">
-      @for (o of options(); track o) { <button class="menu-item" (click)="selected.set(o); changed.emit(o)">{{o}}</button> }
+    <sc-menu #m [matchWidth]="true" role="listbox">
+      @for (o of options(); track o) {
+        <button type="button" class="menu-item" role="option" [class.sel]="o === selected()" [attr.aria-selected]="o === selected()" (click)="pick(o)">
+          @if (iconOf()(o); as ic) { <span class="mi mo s20">{{ic}}</span> }
+          <span class="col grow" style="min-width:0"><span class="ellipsis">{{labelOf()(o)}}</span>
+            @if (hintOf()(o); as h) { <span class="body-small c-variant clamp-2" style="white-space:normal">{{h}}</span> }</span>
+          @if (o === selected()) { <span class="mi s20 check">check</span> }</button>
+      }
     </sc-menu>
   </div>`,
   styles: [':host{display:block;min-width:0;flex:1 1 0}'],
@@ -282,7 +488,12 @@ export class SoftPicker {
   label = input('');
   options = input<string[]>([]);
   selected = model('');
+  placeholder = input('Choose');
+  labelOf = input<(o: string) => string>((o: string) => o);
+  iconOf = input<(o: string) => string>(() => '');
+  hintOf = input<(o: string) => string>(() => '');
   changed = output<string>();
+  pick(o: string) { if (o !== this.selected()) { this.selected.set(o); this.changed.emit(o); } }
 }
 
 /** A row of equal choices where the chosen one is filled with the accent colour (no tick marks). */
@@ -459,14 +670,31 @@ export class EnglishLettersButton {
   }
 }
 
+/**
+ * Draws an overlay (popup, sheet, picture viewer) on top of the whole app by moving it to <body>. Without this, an
+ * overlay opened from inside a swipe page or a card is clipped by it and lands in the wrong place.
+ */
+@Directive({ selector: '[scPortal]', standalone: true })
+export class Portal implements OnDestroy {
+  private el = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
+  constructor() { queueMicrotask(() => { if (this.el.isConnected || this.el.parentNode) document.body.appendChild(this.el); }); }
+  ngOnDestroy() { this.el.remove(); }
+}
+
+/** True when [el] is the top-most open popup or sheet (so Escape / Back closes only that one). */
+export function isTopOverlay(el: Element | null): boolean {
+  const all = document.querySelectorAll('body > .scrim, body > .sheet-scrim, body > .viewer-host');
+  return !!el && all[all.length - 1] === el;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Dialogs
 // ---------------------------------------------------------------------------------------------
 
 /** A Material 3 dialog: title, scrolling body and actions on the right. */
 @Component({
-  selector: 'sc-dialog', standalone: true,
-  template: `<div class="scrim" (click)="dismiss.emit()" (keydown.escape)="dismiss.emit()">
+  selector: 'sc-dialog', standalone: true, imports: [Portal],
+  template: `<div #scrim scPortal class="scrim" (click)="dismiss.emit()">
     <div class="dialog" [class.narrow]="narrow()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [style.max-width.px]="maxWidth()">
       @if (title()) { <div class="d-title">{{title()}}</div> }
       <div class="d-body"><ng-content /></div>
@@ -478,7 +706,8 @@ export class Dialog {
   narrow = input(false);
   maxWidth = input<number | null>(null);
   dismiss = output<void>();
-  @HostListener('document:keydown.escape') esc() { this.dismiss.emit(); }
+  @ViewChild('scrim') scrim?: ElementRef<HTMLElement>;
+  @HostListener('document:keydown.escape') esc() { if (isTopOverlay(this.scrim?.nativeElement ?? null)) this.dismiss.emit(); }
 }
 
 @Component({
@@ -569,8 +798,8 @@ export const ZoomMath = {
  * Below it: "Remove" and "Change image".
  */
 @Component({
-  selector: 'sc-image-viewer', standalone: true,
-  template: `<div class="viewer" [style.background]="'rgba(0,0,0,' + (1 - 0.55 * pull()) + ')'">
+  selector: 'sc-image-viewer', standalone: true, imports: [Portal],
+  template: `<div scPortal class="viewer viewer-host" [style.background]="'rgba(0,0,0,' + (1 - 0.55 * pull()) + ')'">
     <div class="row top-bar" [style.opacity]="1 - pull()">
       <span class="label-medium grow" style="color:rgba(255,255,255,.7);padding-left:8px">Pinch to zoom · drag down to close</span>
       <button class="close" aria-label="Close" (click)="dismiss.emit()"><span class="mi s20">close</span></button>

@@ -7,7 +7,7 @@ import { plural, Tags } from '../domain/utils';
 import { EmptyState, Field, SearchBox, FilterChips, Menu, WindowSize } from '../ui/common';
 import { TopBar } from '../ui/shell';
 import { Nav } from '../ui/nav';
-import { MovieCard, NewMovieDialog } from './movie-parts';
+import { MovieCard, NewMovie, NewMovieDialog } from './movie-parts';
 import { ImportBackupFlow } from './settings';
 
 const STATUSES = Object.keys(ProjectStatus) as ProjectStatus[];
@@ -22,8 +22,12 @@ const STATUS_ORDER = (s: ProjectStatus) => STATUSES.indexOf(s);
         <span class="mi" [class.mo]="!favOnly()" [style.color]="favOnly() ? 'var(--primary)' : null">{{favOnly() ? 'star' : 'star_border'}}</span></button>
       <button class="icon-btn" aria-label="Sort" (click)="sortMenu.toggle($event)"><span class="mi">sort</span></button>
       <sc-menu #sortMenu>
-        @for (k of sorts; track k) { <button class="menu-item" (click)="settings.setMovieSort(k)">{{sortLabel(k)}}{{k === s().movieSort ? '  ✓' : ''}}</button> }
+        <div class="menu-heading">Sort by</div>
+        @for (k of sorts; track k) {
+          <button class="menu-item" [class.sel]="k === s().movieSort" (click)="settings.setMovieSort(k)"><span class="grow">{{sortLabel(k)}}</span>@if (k === s().movieSort) { <span class="mi s20 check">check</span> }</button>
+        }
       </sc-menu>
+      <button class="icon-btn" aria-label="Universes" (click)="nav.go(['/universes'])"><span class="mi mo">public</span></button>
       <button class="icon-btn" aria-label="Import project" (click)="importing.set(true)"><span class="mi mo">file_open</span></button>
     </sc-topbar>
     @if (showSearch()) {
@@ -82,5 +86,8 @@ export class MoviesScreen {
   count = computed(() => plural(this.list()?.length ?? 0, 'project'));
   toggleSearch() { this.showSearch.set(!this.showSearch()); if (!this.showSearch()) this.query.set(''); }
   clear() { this.query.set(''); this.status.set(null); this.favOnly.set(false); this.tag.set(null); }
-  async create(e: { title: string; genre: string; concept: string }) { this.nav.workspace(await this.studio.createMovie(e.title, e.genre, '', e.concept), 'OVERVIEW'); }
+  async create(e: NewMovie) {
+    const id = await this.studio.createMovie(e.title, e.genre, '', e.concept, { language: e.language, format: e.format, formatDetails: e.formatDetails, runtimeMinutes: e.runtimeMinutes });
+    this.nav.workspace(id, 'OVERVIEW');
+  }
 }

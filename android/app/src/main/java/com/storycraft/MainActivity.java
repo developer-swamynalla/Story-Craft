@@ -17,10 +17,12 @@ import com.getcapacitor.WebViewListener;
 /**
  * Full screen like the native app: the app draws behind the status and navigation bars, and the bar sizes are
  * handed to the page as --safe-top / --safe-bottom (the page pads its top bar and bottom bar with them).
- * When the keyboard is open the page is shortened to sit above it.
+ * When the keyboard opens, the page is NOT resized (resizing the WebView makes Android re-draw the whole page, which
+ * is what made the screen jerk). The keyboard height is handed to the page as --kb instead; the page's screens and
+ * popups end above it, and only the box being typed in is scrolled into view if it would be hidden.
  */
 public class MainActivity extends BridgeActivity {
-    private int top, bottom;
+    private int top, bottom, kb;
     private boolean keyboardUp;
 
     @Override
@@ -44,16 +46,15 @@ public class MainActivity extends BridgeActivity {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
             boolean keyboard = insets.isVisible(WindowInsetsCompat.Type.ime());
-            // Shrink the page's frame (not just the WebView's padding, which the page ignores) so it ends at the
-            // top of the keyboard; the page then scrolls the box being typed in into view.
-            // Only act when something really changed, so the page is resized once per keyboard open or close.
+            // Side bars (landscape) still pad the frame; that only changes on rotation. The bottom is never padded.
             View frame = (View) v.getParent();
-            int padBottom = keyboard ? ime.bottom : 0;
-            if (frame.getPaddingBottom() != padBottom || frame.getPaddingLeft() != bars.left || frame.getPaddingRight() != bars.right)
-                frame.setPadding(bars.left, 0, bars.right, padBottom);
+            if (frame.getPaddingBottom() != 0 || frame.getPaddingLeft() != bars.left || frame.getPaddingRight() != bars.right)
+                frame.setPadding(bars.left, 0, bars.right, 0);
             int newBottom = keyboard ? 0 : bars.bottom;
-            if (keyboard != keyboardUp || top != bars.top || bottom != newBottom) {
-                keyboardUp = keyboard; top = bars.top; bottom = newBottom;
+            int newKb = keyboard ? Math.max(0, ime.bottom) : 0;
+            // Only tell the page when something really changed, so it reacts once per keyboard open or close.
+            if (keyboard != keyboardUp || top != bars.top || bottom != newBottom || kb != newKb) {
+                keyboardUp = keyboard; top = bars.top; bottom = newBottom; kb = newKb;
                 push();
             }
             return WindowInsetsCompat.CONSUMED;
@@ -66,9 +67,12 @@ public class MainActivity extends BridgeActivity {
     private void push() {
         WebView web = getBridge().getWebView();
         float d = getResources().getDisplayMetrics().density;
-        String js = "document.documentElement.style.setProperty('--safe-top','" + Math.round(top / d) + "px');"
-            + "document.documentElement.style.setProperty('--safe-bottom','" + Math.round(bottom / d) + "px');"
-            + "window.dispatchEvent(new CustomEvent('nativekeyboard',{detail:" + keyboardUp + "}));";
+        long kbPx = Math.round(kb / d);
+        String js = "(function(){var s=document.documentElement.style;"
+            + "s.setProperty('--safe-top','" + Math.round(top / d) + "px');"
+            + "s.setProperty('--safe-bottom','" + Math.round(bottom / d) + "px');"
+            + "s.setProperty('--kb','" + kbPx + "px');"
+            + "window.dispatchEvent(new CustomEvent('nativekeyboard',{detail:{up:" + keyboardUp + ",height:" + kbPx + "}}));})()";
         web.post(() -> web.evaluateJavascript(js, null));
     }
 }

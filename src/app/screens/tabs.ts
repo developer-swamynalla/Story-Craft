@@ -12,31 +12,34 @@ import { Dates, decimal, formatNumber, Ordering, plural, TextStats, twoDigits } 
 import { AutoSave } from '../ui/autosave';
 import {
   ChoiceRow, ConfirmDialog, Dialog, EmptyState, Field, SearchBox, FilterChips, ImagePickerBox, Menu, MicButton, Picker, Reorder, SaveIndicator, SoftField,
-  SoftPicker, statusColor, UndoHost, WindowSize,
+  SoftPicker, statusColor, UndoHost, WindowSize, ScValue,
 } from '../ui/common';
 import { Nav } from '../ui/nav';
 import { CharacterAvatar, DialogueCard, DialogueEditDialog, ExportSheet } from './parts';
+import { MovieUniverses } from './universes';
+import { FormatDetailsEditor } from './format-details';
 import { insertSpoken } from '../voice/dictation';
+import { DEFAULT_FORMAT, detailValue, FILM_FORMATS, FilmFormat, FORMAT_NAMES, FormatField, formatName, formatOf, parseDetails, encodeDetails, partsHiddenBy, storyParts, visibleFields } from '../domain/formats';
 
-export const FORMAT_SUGGESTIONS = ['Feature Film', 'Short Film', 'Web Series', 'TV Series', 'Documentary', 'Anthology', 'Music Video', 'Other'];
+export const FORMAT_SUGGESTIONS = FORMAT_NAMES;
 
-/** Borderless input for the Overview header (title and alternative title), so it reads like a page heading. */
+/** Borderless single-line input for the Overview header (title and alternative title), so it reads like a page heading. */
 @Component({
-  selector: 'sc-plain-input', standalone: true,
-  template: `<textarea rows="1" [value]="value()" [placeholder]="placeholder()" (input)="onInput($event)" [class]="cls()" [attr.aria-label]="placeholder()"></textarea><div class="line"></div>`,
-  styles: [`:host{display:block} textarea{width:100%;border:none;outline:none;background:transparent;resize:none;padding:0;color:var(--on-surface);overflow:hidden;display:block;caret-color:var(--primary)}
-    textarea::placeholder{color:var(--on-surface-variant);opacity:.6} textarea.variant{color:var(--on-surface-variant)}
-    .line{height:1px;background:var(--outline-variant);margin-top:4px} :host(:focus-within) .line{height:2px;background:var(--primary)}`],
+  selector: 'sc-plain-input', standalone: true, imports: [ScValue],
+  template: `<input [scValue]="value()" [placeholder]="placeholder()" (input)="changed.emit($any($event.target).value)" [class]="cls()" [attr.aria-label]="placeholder()"
+    autocapitalize="words" enterkeyhint="done" (keydown.enter)="$any($event.target).blur()" /><div class="line"></div>`,
+  styles: [`:host{display:block;min-width:0} input{width:100%;border:none;outline:none;background:transparent;padding:2px 0;color:var(--on-surface);display:block;caret-color:var(--primary);text-overflow:ellipsis}
+    input::placeholder{color:var(--on-surface-variant);opacity:.6} input.variant{color:var(--on-surface-variant)}
+    .line{height:1px;background:var(--outline-variant);margin-top:4px;transition:background-color .15s} :host(:focus-within) .line{height:2px;margin-top:3px;background:var(--primary)}`],
 })
 export class PlainInput {
   value = input(''); placeholder = input(''); cls = input('');
   changed = output<string>();
-  onInput(e: Event) { const t = e.target as HTMLTextAreaElement; t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; this.changed.emit(t.value); }
 }
 
 /** The movie's front page: poster, title and status up top, then details and the story in brief. */
 @Component({
-  selector: 'sc-overview-tab', standalone: true, imports: [ImagePickerBox, PlainInput, SaveIndicator, SoftField, SoftPicker, Menu],
+  selector: 'sc-overview-tab', standalone: true, imports: [ImagePickerBox, PlainInput, SaveIndicator, SoftField, SoftPicker, Menu, FormatDetailsEditor, ConfirmDialog, MovieUniverses],
   template: `<div class="scroll-y fill"><div class="max-1100" style="padding:12px 16px">
     <div [class.cols]="win.wide()" class="col gap-14">
       <div class="col gap-14" style="flex:1 1 0;min-width:0">
@@ -44,12 +47,14 @@ export class PlainInput {
           <div class="row top">
             <sc-image-picker [path]="movie().posterPath" label="Add poster" [w]="win.wide() ? '132px' : '104px'" [h]="win.wide() ? '190px' : '150px'"
               (picked)="edit.emit({ posterPath: $event })" (removed)="edit.emit({ posterPath: null })" />
-            <div class="col grow gap-8" style="margin-left:14px;align-self:stretch">
+            <div class="col grow gap-10" style="margin-left:14px;align-self:stretch">
               <sc-plain-input [value]="movie().title" placeholder="Movie title" cls="title-large" (changed)="edit.emit({ title: $event })" />
               <sc-plain-input [value]="movie().alternativeTitle" placeholder="Add an alternative title" cls="body-medium variant" (changed)="edit.emit({ alternativeTitle: $event })" />
-              <button class="status" [style.color]="color()" [style.background]="'color-mix(in srgb, ' + color() + ' 14%, transparent)'" (click)="sm.toggle($event)" aria-label="Project status">
-                <span class="dot" [style.background]="color()"></span><span class="label-large" style="text-align:left">{{statusLabel(movie().status)}}</span><span class="mi s20">keyboard_arrow_down</span></button>
-              <sc-menu #sm>@for (s of statuses; track s) { <button class="menu-item" (click)="edit.emit({ status: s })">{{statusLabel(s)}}</button> }</sc-menu>
+              <button class="status" [class.open]="sm.open()" [style.color]="color()" [style.background]="'color-mix(in srgb, ' + color() + ' 14%, transparent)'" (click)="sm.toggle($event)" aria-label="Project status" aria-haspopup="listbox">
+                <span class="dot" [style.background]="color()"></span><span class="label-large ellipsis" style="text-align:left">{{statusLabel(movie().status)}}</span><span class="mi s20 caret" [style.color]="color()">expand_more</span></button>
+              <sc-menu #sm role="listbox">@for (s of statuses; track s) {
+                <button class="menu-item" [class.sel]="s === movie().status" (click)="edit.emit({ status: s })"><span class="sdot" [style.background]="colorOf(s)"></span><span class="grow">{{statusLabel(s)}}</span>
+                  @if (s === movie().status) { <span class="mi s20 check">check</span> }</button> }</sc-menu>
               <div class="spacer"></div>
               <sc-save-indicator [status]="save().status()" [lastSaved]="save().lastSaved()" />
             </div>
@@ -57,22 +62,23 @@ export class PlainInput {
         </div>
         <div class="soft-card">
           <div class="label-large c-primary">Project details</div>
-          <div class="row top gap-10">
-            <sc-soft-field class="grow" label="Genre" [value]="movie().genre" placeholder="Thriller" caps="words" (valueChange)="edit.emit({ genre: $event })" />
-            <sc-soft-field class="grow" label="Language" [value]="movie().language" placeholder="Telugu" caps="words" (valueChange)="edit.emit({ language: $event })" />
+          <div class="g2">
+            <sc-soft-field label="Genre" [value]="movie().genre" placeholder="Thriller" caps="words" (valueChange)="edit.emit({ genre: $event })" />
+            <sc-soft-field label="Language" [value]="movie().language" placeholder="Telugu" caps="words" (valueChange)="edit.emit({ language: $event })" />
           </div>
-          <div class="row top gap-10">
-            <sc-soft-picker class="grow" label="Format" [options]="formats" [selected]="movie().format.trim() || 'Feature Film'" (changed)="edit.emit({ format: $event })" />
-            <sc-soft-field class="grow" label="Runtime (min)" [value]="movie().runtimeMinutes?.toString() ?? ''" placeholder="120" [numeric]="true" (valueChange)="runtime($event)" />
-          </div>
+          <sc-soft-picker label="Format" [options]="formats" [selected]="fmtName()" [iconOf]="fmtIcon" [hintOf]="fmtHint" (changed)="askFormat($event)" />
+          <sc-format-details [format]="fmtName()" [details]="movie().formatDetails ?? ''" [runtime]="movie().runtimeMinutes?.toString() ?? ''"
+            (detailsChange)="edit.emit({ formatDetails: $event })" (runtimeChange)="runtime($event)" />
           <sc-soft-field label="Tags" [value]="movie().tags" placeholder="family, rain, village" (valueChange)="edit.emit({ tags: $event })" />
         </div>
+        <sc-movie-universes [movie]="movie()" />
         <div class="row gap-6" style="padding:0 4px"><span class="mi mo s16 c-variant">schedule</span>
           <span class="body-small c-variant">Created {{created()}} · Edited {{edited()}}</span></div>
       </div>
       <div class="col gap-14" style="flex:1.2 1 0;min-width:0">
         <div class="soft-card">
           <div class="label-large c-primary">The story in brief</div>
+          <sc-soft-field label="Logline" [value]="movie().logline" [minLines]="2" placeholder="Your whole film in one or two sentences." (valueChange)="edit.emit({ logline: $event })" />
           <sc-soft-field label="Story concept" [value]="movie().concept" [minLines]="3" placeholder="The idea, the world and the central question of your film." (valueChange)="edit.emit({ concept: $event })" />
           <sc-soft-field label="Short synopsis" [value]="movie().shortSynopsis" [minLines]="4" (valueChange)="edit.emit({ shortSynopsis: $event })" />
           <sc-soft-field label="Director's notes" [value]="movie().directorNotes" [minLines]="4" (valueChange)="edit.emit({ directorNotes: $event })" />
@@ -80,13 +86,18 @@ export class PlainInput {
       </div>
     </div>
     <div style="height:80px"></div>
-  </div></div>`,
+  </div></div>
+  @if (pendingFormat(); as f) {
+    <sc-confirm [title]="'Switch to ' + f.name + '?'" [text]="f.text" confirmLabel="Switch" (confirm)="setFormat(f.name)" (dismiss)="pendingFormat.set(null)" />
+  }`,
   styles: [`:host{display:block;height:100%} .cols{flex-direction:row !important;align-items:flex-start;gap:16px !important}
-    .status{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;border:none;border-radius:999px;padding:6px 6px 6px 12px;cursor:pointer;max-width:100%}
-    .dot{width:8px;height:8px;border-radius:50%;flex:none}`],
+    .status{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;border:none;border-radius:999px;padding:6px 8px 6px 12px;cursor:pointer;max-width:100%;min-height:36px}
+    .dot,.sdot{width:8px;height:8px;border-radius:50%;flex:none} .sdot{width:10px;height:10px}
+    .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}`],
 })
 export class OverviewTab {
   win = inject(WindowSize);
+  private studio = inject(StudioRepository);
   movie = input.required<Movie>();
   save = input.required<AutoSave<Movie>>();
   edit = output<Partial<Movie>>();
@@ -94,9 +105,25 @@ export class OverviewTab {
   statuses = PROJECT_STATUSES;
   statusLabel = (s: ProjectStatus) => ProjectStatus[s];
   color = computed(() => statusColor(this.movie().status));
+  colorOf = statusColor;
+  fmtName = computed(() => formatName(this.movie().format));
+  fmtIcon = (n: string) => formatOf(n).icon;
+  fmtHint = (n: string) => formatOf(n).blurb;
   created = computed(() => Dates.date(this.movie().createdAt));
   edited = computed(() => Dates.relative(this.movie().updatedAt));
+  pendingFormat = signal<{ name: string; text: string } | null>(null);
   runtime(v: string) { const d = v.replace(/\D/g, '').slice(0, 4); this.edit.emit({ runtimeMinutes: d ? Number(d) : null }); }
+  /** Switching format never deletes anything; if story parts with writing would move aside, say so first. */
+  async askFormat(name: string) {
+    const rows = await this.studio.story(this.movie().id);
+    const has = new Set(rows.filter(r => r.content.trim()).map(r => r.section));
+    const hidden = partsHiddenBy(this.movie(), { format: name }, s => has.has(s));
+    if (!hidden.length) { this.setFormat(name); return; }
+    const names = hidden.map(p => p.label);
+    const list = names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
+    this.pendingFormat.set({ name, text: `${list} ${names.length === 1 ? 'has' : 'have'} writing that a ${name.toLowerCase()} doesn't use. Nothing is deleted: ${names.length === 1 ? 'it stays' : 'they stay'} saved and ${names.length === 1 ? 'is' : 'are'} shown at the end of the Story tab. Switching back puts ${names.length === 1 ? 'it' : 'them'} in place again.` });
+  }
+  setFormat(name: string) { this.edit.emit({ format: name }); }
 }
 
 @Component({
@@ -106,39 +133,40 @@ export class OverviewTab {
       <div class="max-1200 col gap-20" style="padding:20px 24px">
         <div class="card row" style="padding:20px;border-radius:var(--r-lg)">
           <div class="col grow">
-            <div class="title-large">Story</div>
-            <div class="body-medium c-variant" style="margin-top:4px">{{written()}} of {{shown.length}} sections written · {{words()}} · ~{{minutes()}} min read</div>
-            <div class="linear" style="max-width:420px;margin-top:12px"><div [style.width.%]="written() / shown.length * 100"></div></div>
+            <div class="row gap-8"><span class="title-large">Story</span><span class="fmt"><span class="mi mo s16">{{fmt().icon}}</span>{{fmtName()}}</span></div>
+            <div class="body-medium c-variant" style="margin-top:4px">{{written()}} of {{structure().length}} parts written · {{words()}} · ~{{minutes()}} min read</div>
+            <div class="linear" style="max-width:420px;margin-top:12px"><div [style.width.%]="structure().length ? written() / structure().length * 100 : 0"></div></div>
           </div>
           <button class="btn outlined" style="margin-left:20px" (click)="nav.go(['/storyRead', movieId()])"><span class="mi mo s18">menu_book</span>Read full story</button>
           <button class="btn filled" style="margin-left:10px" (click)="write()"><span class="mi mo s18">edit_note</span>Write</button>
         </div>
         <div class="grid" [style.grid-template-columns]="'repeat(' + (win.width() >= 900 + 196 ? 3 : 2) + ', 1fr)'" style="gap:14px">
-          @for (s of shown; track s; let i = $index) {
-            <div class="card click" style="padding:16px" (click)="open(s)">
-              <div class="row"><span class="num" [class.done]="!!text(s).trim()">{{two(i + 1)}}</span><span class="title-medium ellipsis grow" style="margin-left:12px">{{label(s)}}</span></div>
-              <div class="body-medium clamp-3" style="margin-top:10px;min-height:3.75rem" [class.hint]="!text(s).trim()">{{text(s).trim() || hint(s)}}</div>
+          @for (p of shown(); track p.key; let i = $index) {
+            <div class="card click" style="padding:16px" (click)="open(p.key)" [class.extra]="p.extra">
+              <div class="row"><span class="num" [class.done]="!!text(p.key).trim()">{{p.extra ? '•' : two(i + 1)}}</span><span class="title-medium ellipsis grow" style="margin-left:12px">{{p.label}}</span></div>
+              <div class="body-medium clamp-3" style="margin-top:10px;min-height:3.75rem" [class.hint]="!text(p.key).trim()">{{text(p.key).trim() || p.hint}}</div>
               <div class="spacer" style="min-height:10px"></div>
-              <div class="label-small" style="margin-top:10px" [class.c-primary]="!!text(s).trim()" [class.c-variant]="!text(s).trim()">{{footer(s)}}</div>
+              <div class="label-small" style="margin-top:10px" [class.c-primary]="!!text(p.key).trim()" [class.c-variant]="!text(p.key).trim()">{{p.extra ? 'From an earlier format · kept' : footer(p.key)}}</div>
             </div>
           }
         </div>
       </div>
     } @else {
       <div style="padding:16px 16px 96px 16px">
-        <div class="label-large c-primary">Story writing studio</div>
-        <div class="body-medium c-variant">{{words()}} · {{written()}} of {{shown.length}} sections written · ~{{minutes()}} min read</div>
+        <div class="row gap-8"><span class="label-large c-primary">Story writing studio</span><span class="fmt"><span class="mi mo s16">{{fmt().icon}}</span>{{fmtName()}}</span></div>
+        <div class="body-medium c-variant" style="margin-top:2px">{{words()}} · {{written()}} of {{structure().length}} parts written · ~{{minutes()}} min read</div>
         <div class="row wrap gap-8" style="margin:10px 0 12px 0">
           <button class="btn tonal" (click)="nav.go(['/storyRead', movieId()])"><span class="mi mo s18">menu_book</span>Read full story</button>
           <button class="btn tonal" (click)="write()"><span class="mi mo s18">edit_note</span>Write</button>
         </div>
         <div class="grid" [style.grid-template-columns]="'repeat(auto-fill, minmax(' + (win.wide() ? 300 : 280) + 'px, 1fr))'">
-          @for (s of shown; track s; let i = $index) {
-            <div class="card click pad" (click)="open(s)">
-              <div class="row"><span class="label-large c-primary">{{two(i + 1)}}</span><span class="title-medium grow" style="margin-left:10px">{{label(s)}}</span>
-                @if (text(s).trim()) { <span class="mi mo s18 c-primary" aria-label="Written">check_circle</span> }</div>
-              <div class="body-medium clamp-4 pre" style="margin-top:6px" [class.hint]="!text(s).trim()">{{text(s).trim() ? text(s) : hint(s)}}</div>
-              @if (text(s).trim()) { <div class="label-small c-variant" style="margin-top:8px">{{footer(s)}}</div> }
+          @for (p of shown(); track p.key; let i = $index) {
+            <div class="card click pad" (click)="open(p.key)" [class.extra]="p.extra">
+              <div class="row"><span class="label-large c-primary" style="min-width:20px">{{p.extra ? '•' : two(i + 1)}}</span><span class="title-medium grow" style="margin-left:10px">{{p.label}}</span>
+                @if (text(p.key).trim()) { <span class="mi mo s18 c-primary" aria-label="Written">check_circle</span> }</div>
+              <div class="body-medium clamp-4 pre" style="margin-top:6px" [class.hint]="!text(p.key).trim()">{{text(p.key).trim() ? text(p.key) : p.hint}}</div>
+              @if (p.extra) { <div class="label-small c-variant" style="margin-top:8px">From an earlier format · kept</div> }
+              @else if (text(p.key).trim()) { <div class="label-small c-variant" style="margin-top:8px">{{footer(p.key)}}</div> }
             </div>
           }
         </div>
@@ -147,25 +175,33 @@ export class OverviewTab {
   </div>`,
   styles: [`:host{display:block;height:100%} .hint{color:var(--on-surface-variant);opacity:.75}
     .num{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--surface-container-highest);color:var(--on-surface-variant);font-size:.75rem;font-weight:500;flex:none}
-    .num.done{background:var(--primary);color:var(--on-primary)}`],
+    .num.done{background:var(--primary);color:var(--on-primary)}
+    .fmt{display:inline-flex;align-items:center;gap:4px;padding:2px 10px 2px 8px;border-radius:999px;background:var(--secondary-container);color:var(--on-secondary-container);font-size:.75rem;line-height:1.25rem;font-weight:500;white-space:nowrap}
+    .card.extra{border-style:dashed}`],
 })
 export class StoryTab {
   nav = inject(Nav);
   win = inject(WindowSize);
   private studio = inject(StudioRepository);
   movieId = input.required<number>();
+  movie = input<Movie | null>(null);
   sections = live<StorySectionRow[]>(() => this.studio.story(this.movieId()), []);
   bySection = computed(() => new Map(this.sections().map(s => [s.section, s])));
-  shown = STORY_SHOWN;
+  fmt = computed(() => formatOf(this.movie()?.format));
+  fmtName = computed(() => formatName(this.movie()?.format));
+  /** The format's own parts. */
+  structure = computed(() => storyParts(this.movie()));
+  /** Its parts, plus any part with writing from an earlier format (kept, never lost). */
+  shown = computed(() => storyParts(this.movie(), s => !!this.text(s).trim()));
   all = computed(() => this.sections().map(s => s.content).join(' '));
   words = computed(() => plural(this.sections().reduce((n, s) => n + TextStats.words(s.content), 0), 'word'));
-  written = computed(() => this.sections().filter(s => STORY_SHOWN.includes(s.section) && s.content.trim()).length);
+  written = computed(() => this.structure().filter(p => this.text(p.key).trim()).length);
   minutes = computed(() => TextStats.readingMinutes(this.all()));
-  label = sectionLabel; hint = sectionHint; two = twoDigits;
+  two = twoDigits;
   text(s: StorySection) { return this.bySection().get(s)?.content ?? ''; }
   footer(s: StorySection) { const e = this.bySection().get(s); return e && e.content.trim() ? `${plural(TextStats.words(e.content), 'word')} · edited ${Dates.relative(e.updatedAt)}` : 'Not started'; }
   open(s: StorySection) { this.nav.go(['/story', this.movieId(), s]); }
-  write() { this.open(STORY_SHOWN.find(s => !this.text(s).trim()) ?? 'NARRATION' as StorySection); }
+  write() { this.open(this.structure().find(p => !this.text(p.key).trim())?.key ?? this.structure()[0]?.key ?? 'NARRATION'); }
 }
 
 /** Scenes (details) and Screenplay (writing) share one list of scenes, so both tabs always match. */

@@ -1,7 +1,8 @@
 import Dexie, { liveQuery, Table } from 'dexie';
 import { DestroyRef, inject, Signal, signal } from '@angular/core';
 import {
-  Character, CharacterStage, Dialogue, Idea, Movie, ProductionItem, Relationship, Scene, SceneCharacter, StorySectionRow, TimelineEvent, WorldEntry,
+  Character, CharacterStage, Dialogue, Idea, Movie, ProductionItem, Relationship, Scene, SceneCharacter, StorySectionRow, TimelineEvent, Universe,
+  UniverseCharacter, UniverseMovie, WorldEntry,
 } from './models';
 
 /** A stored picture (posters, character photos, idea images, profile photo). */
@@ -26,6 +27,9 @@ export class StoryDb extends Dexie {
   timeline_events!: Table<TimelineEvent, number>;
   production_items!: Table<ProductionItem, number>;
   ideas!: Table<Idea, number>;
+  universes!: Table<Universe, number>;
+  universe_movies!: Table<UniverseMovie, [number, number]>;
+  universe_characters!: Table<UniverseCharacter, [number, number]>;
   images!: Table<StoredImage, string>;
   kv!: Table<KV, string>;
 
@@ -47,12 +51,19 @@ export class StoryDb extends Dexie {
       images: 'name',
       kv: 'key',
     });
+    // 2.5.7: universes. New tables only; every existing record stays exactly as it was.
+    this.version(2).stores({
+      universes: '++id, updatedAt',
+      universe_movies: '[universeId+movieId], universeId, movieId',
+      universe_characters: '[universeId+characterId], universeId, characterId',
+    });
   }
 
   /** All tables with story content (used for transactions and change watching). */
   get contentTables() {
     return [this.movies, this.story_sections, this.scenes, this.characters, this.character_stages, this.scene_characters,
-      this.character_relationships, this.dialogues, this.world_entries, this.timeline_events, this.production_items, this.ideas];
+      this.character_relationships, this.dialogues, this.world_entries, this.timeline_events, this.production_items, this.ideas,
+      this.universes, this.universe_movies, this.universe_characters];
   }
 }
 

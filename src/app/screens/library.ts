@@ -7,6 +7,7 @@ import { ChoiceRow, ConfirmDialog, EmptyState, Field, SearchBox, Pager, Poster }
 import { TopBar } from '../ui/shell';
 import { Nav } from '../ui/nav';
 import { CharacterAvatar, CharacterProfileSheet, DialogueCard, DialogueReader } from './parts';
+import { UniverseList } from './universes';
 
 /** Every movie with one-tap, read-only access to its full story and its formatted screenplay. */
 @Component({
@@ -95,7 +96,7 @@ export class AllCharacters {
 }
 
 @Component({
-  selector: 'sc-library', standalone: true, styles: ['.lib-head{touch-action:pan-y}'], imports: [TopBar, ChoiceRow, Pager, ReadList, AllDialogues, AllCharacters],
+  selector: 'sc-library', standalone: true, styles: ['.lib-head{touch-action:pan-y}'], imports: [TopBar, ChoiceRow, Pager, ReadList, AllDialogues, AllCharacters, UniverseList],
   template: `<div class="screen">
     <sc-topbar title="Library" [back]="false">
       <button class="icon-btn" aria-label="Trash" (click)="nav.go(['/trash'])"><span class="mi mo">delete_sweep</span></button>
@@ -104,15 +105,16 @@ export class AllCharacters {
     <div class="px-16" style="padding-top:6px;padding-bottom:6px">
       <button class="search-pill" (click)="nav.go(['/search'])"><span class="mi s22 c-primary">search</span><span class="c-variant ellipsis">Search stories, screenplays, characters…</span></button>
     </div>
-    <div class="px-16" style="padding-top:8px;padding-bottom:8px"><sc-choice-row [options]="[0, 1, 2]" [(selected)]="tab" [labelOf]="tabLabel" /></div>
+    <div class="px-16" style="padding-top:8px;padding-bottom:8px"><sc-choice-row [options]="[0, 1, 2, 3]" [(selected)]="tab" [labelOf]="tabLabel" /></div>
     </div>
     <div class="screen-body">
-      <sc-pager [count]="3" [(index)]="tab">
+      <sc-pager [count]="4" [(index)]="tab">
         <ng-template let-i>
           @switch (i) {
             @case (0) { <sc-read-list [movies]="movies()" /> }
             @case (1) { <sc-all-dialogues [titles]="titles()" /> }
-            @default { <sc-all-characters [titles]="titles()" /> }
+            @case (2) { <sc-all-characters [titles]="titles()" /> }
+            @default { <sc-universe-list /> }
           }
         </ng-template>
       </sc-pager>
@@ -125,8 +127,8 @@ export class LibraryScreen {
   movies = live<Movie[]>(() => this.studio.activeMovies(), []);
   titles = computed(() => new Map(this.movies().map(m => [m.id, m.title])));
   tab = signal(0);
-  tabLabel = (i: number) => ['Read', 'Dialogues', 'Characters'][i];
-  /** A sideways swipe on the search bar or the tab row moves between Read, Dialogues and Characters (not to Settings). */
+  tabLabel = (i: number) => ['Read', 'Dialogues', 'Characters', 'Universes'][i];
+  /** A sideways swipe on the search bar or the tab row moves between the Library tabs (not to Settings). */
   sx: number | null = null; private sy = 0;
   swipeStart(e: PointerEvent) { if (e.pointerType !== 'mouse') { this.sx = e.clientX; this.sy = e.clientY; } }
   swipeEnd(e: PointerEvent) {
@@ -134,7 +136,7 @@ export class LibraryScreen {
     const dx = e.clientX - this.sx, dy = e.clientY - this.sy; this.sx = null;
     if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
     const next = this.tab() + (dx < 0 ? 1 : -1);
-    if (next >= 0 && next <= 2) this.tab.set(next);
+    if (next >= 0 && next <= 3) this.tab.set(next);
   }
 }
 
