@@ -180,6 +180,18 @@ a { color: var(--primary); }
 .of .trail .icon-btn, .soft-box .icon-btn { width: 36px; height: 36px; }
 .of.multi .trail { align-items: flex-start; padding-top: 2px; min-height: 0; }
 
+/* Modern look (2.5.12): every outlined field shows its label above a soft, rounded, filled box, like the soft
+   fields, instead of a label cut into the border. */
+.of { background: var(--background); border-radius: 12px; }
+.of.has-label { margin-top: 22px; }
+.of > fieldset { inset: 0; padding: 0; border: 1px solid var(--outline-variant-strong); border-radius: inherit; transition: border-color .15s, box-shadow .15s; }
+.of > fieldset > legend { display: none; }
+.of:focus-within > fieldset, .of.picker-of.open > fieldset, .of.picker-of:focus-visible > fieldset { border: 1px solid var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.of > label, .of.floated > label { top: -22px; left: 2px; transform: none; font-size: .75rem; line-height: 1rem; font-weight: 500; max-width: 100%; color: var(--on-surface-variant); }
+.of.has-label:not(.floated) input::placeholder, .of.has-label:not(.floated) textarea::placeholder { color: var(--on-surface-variant); opacity: .6; }
+.of.picker-of:hover > fieldset { border-color: var(--outline); }
+.of.picker-of.open:hover > fieldset { border-color: var(--primary); }
+
 /* Soft fields (Overview / character form) */
 .soft-field { display: flex; flex-direction: column; min-width: 0; width: 100%; }
 .soft-field > .lbl { font-size: .75rem; line-height: 1rem; font-weight: 500; color: var(--on-surface-variant); margin-bottom: 6px;
@@ -248,10 +260,10 @@ input[type=range].slider { width: 100%; accent-color: var(--primary); height: 32
 .dialog { position: relative; background: var(--surface-container-lowest, var(--surface)); color: var(--on-surface); border-radius: 22px 22px 0 0; padding: 0;
   width: 100%; max-width: 640px; min-width: 280px; max-height: calc(100% - 96px - var(--safe-top)); display: flex; flex-direction: column;
   box-shadow: 0 -6px 24px rgba(0,0,0,.14); animation: up .22s ease-out; }
-.d-close { position: absolute; left: 50%; top: -66px; transform: translateX(-50%); width: 52px; height: 52px; border-radius: 50%; border: none;
+.d-close { position: absolute; left: 50%; top: -52px; transform: translateX(-50%); width: 38px; height: 38px; border-radius: 50%; border: none;
   background: var(--inverse-surface); color: var(--inverse-on-surface); display: flex; align-items: center; justify-content: center; cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0,0,0,.25); z-index: 1; }
-.d-close .mi { font-size: 28px; }
+  box-shadow: 0 2px 8px rgba(0,0,0,.22); z-index: 1; }
+.d-close .mi { font-size: 20px; }
 .dialog > .d-title { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; padding: 18px 20px 14px 20px; border-bottom: 1px solid var(--outline-variant); flex: none; }
 .dialog > .d-body { font-size: .9375rem; line-height: 1.375rem; color: var(--on-surface-variant); overflow-y: auto; min-height: 0; flex: 1 1 auto;
   padding: 16px 20px 4px 20px; overscroll-behavior: contain; }

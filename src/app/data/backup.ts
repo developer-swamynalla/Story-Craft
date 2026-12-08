@@ -12,7 +12,7 @@ import { BackupFolder } from '../platform/backup-folder';
 
 import { isNativeApp } from '../platform/platform';
 /** Shown in Settings: the Android app shows its real version, the website adds "web". */
-export const APP_VERSION = isNativeApp ? '2.5.11' : '2.5.11-web';
+export const APP_VERSION = isNativeApp ? '2.5.12' : '2.5.12-web';
 export const FORMAT = 'cinema-studio-backup';
 export const ENTRY = 'cinema_studio_backup.json';
 const AUTO_INTERVAL = 12 * 60 * 60 * 1000;
