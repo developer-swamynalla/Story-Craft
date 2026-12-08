@@ -4,7 +4,7 @@ import { Movie, ProjectStatus } from '../data/models';
 import { MovieSort, SettingsService } from '../data/settings';
 import { StudioRepository } from '../data/studio';
 import { plural, Tags } from '../domain/utils';
-import { EmptyState, Field, SearchBox, FilterChips, Menu, WindowSize } from '../ui/common';
+import { EmptyState, Field, SearchBox, FilterBar, FilterGroup, Menu, WindowSize } from '../ui/common';
 import { TopBar } from '../ui/shell';
 import { Nav } from '../ui/nav';
 import { MovieCard } from './movie-parts';
@@ -14,7 +14,7 @@ const STATUSES = Object.keys(ProjectStatus) as ProjectStatus[];
 const STATUS_ORDER = (s: ProjectStatus) => STATUSES.indexOf(s);
 
 @Component({
-  selector: 'sc-movies', standalone: true, imports: [TopBar, Menu, SearchBox, FilterChips, EmptyState, MovieCard, ImportBackupFlow],
+  selector: 'sc-movies', standalone: true, imports: [TopBar, Menu, SearchBox, FilterBar, EmptyState, MovieCard, ImportBackupFlow],
   template: `<div class="screen">
     <sc-topbar title="My Movies" [back]="false" [scrolled]="scrolled()">
       <button class="icon-btn" aria-label="Filter movies" (click)="toggleSearch()"><span class="mi">{{showSearch() ? 'close' : 'search'}}</span></button>
@@ -33,8 +33,7 @@ const STATUS_ORDER = (s: ProjectStatus) => STATUSES.indexOf(s);
     @if (showSearch()) {
       <div style="padding:4px 16px 8px 16px"><sc-search placeholder="Search title, genre, language, tag" [autofocus]="true" [(value)]="query" /></div>
     }
-    <sc-filter-chips [options]="statuses" [(selected)]="status" [labelOf]="statusLabel" />
-    @if (tags().length) { <div style="margin-top:4px"><sc-filter-chips [options]="tags()" [(selected)]="tag" [labelOf]="tagLabel" allLabel="All tags" /></div> }
+    <sc-filter-bar [groups]="filters()" />
     <div class="screen-body scroll-y" (scroll)="scrolled.set($any($event.target).scrollTop > 0)">
       @if (list() && list()!.length === 0) {
         <sc-empty icon="movie" [title]="filtering() ? 'No movies match' : 'No movie projects yet'"
@@ -60,6 +59,10 @@ export class MoviesScreen {
   s = this.settings.settings;
   all = live<Movie[] | null>(() => this.studio.activeMovies(), null);
   query = signal(''); status = signal<ProjectStatus | null>(null); favOnly = signal(false); tag = signal<string | null>(null);
+  filters = computed<FilterGroup[]>(() => [
+    { title: 'Status', options: this.statuses, value: this.status, labelOf: this.statusLabel },
+    { title: 'Tags', options: this.tags(), value: this.tag, labelOf: this.tagLabel, allLabel: 'All tags' },
+  ]);
   showSearch = signal(false); importing = signal(false); scrolled = signal(false);
   statuses = STATUSES; statusLabel = (s: ProjectStatus) => ProjectStatus[s]; tagLabel = (t: string) => '#' + t;
   sorts = Object.keys(MovieSort) as MovieSort[]; sortLabel = (k: MovieSort) => MovieSort[k];

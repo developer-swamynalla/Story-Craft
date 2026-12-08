@@ -11,7 +11,7 @@ import { ScreenplayFormatter, ScriptCodec } from '../domain/screenplay';
 import { Dates, decimal, formatNumber, Ordering, plural, TextStats, twoDigits } from '../domain/utils';
 import { AutoSave } from '../ui/autosave';
 import {
-  ChoiceRow, ConfirmDialog, Dialog, EmptyState, Field, SearchBox, FilterChips, ImagePickerBox, Menu, MicButton, Picker, Reorder, SaveIndicator, SoftField,
+  ChoiceRow, ConfirmDialog, Dialog, EmptyState, Field, SearchBox, FilterBar, FilterGroup, ImagePickerBox, Menu, MicButton, Picker, Reorder, SaveIndicator, SoftField,
   SoftPicker, statusColor, UndoHost, WindowSize, ScValue,
 } from '../ui/common';
 import { Nav } from '../ui/nav';
@@ -352,7 +352,7 @@ export class NewCharacterDialog {
 }
 
 @Component({
-  selector: 'sc-characters-tab', standalone: true, imports: [FilterChips, EmptyState, CharacterAvatar, NewCharacterDialog, RelationshipDialog, ConfirmDialog, ExportSheet],
+  selector: 'sc-characters-tab', standalone: true, imports: [FilterBar, EmptyState, CharacterAvatar, NewCharacterDialog, RelationshipDialog, ConfirmDialog, ExportSheet],
   template: `<div class="scroll-y fill"><div style="padding:12px 0 96px 0">
     <div class="px-16">
       <div class="label-large c-primary">Character database</div>
@@ -363,7 +363,7 @@ export class NewCharacterDialog {
         <button class="icon-btn" aria-label="Export profiles" [disabled]="!characters()?.length" (click)="exporting.set(true)"><span class="mi mo">ios_share</span></button>
       </div>
     </div>
-    <sc-filter-chips [options]="cats" [(selected)]="filter" [labelOf]="catLabel" />
+    <sc-filter-bar [groups]="filters()" />
     @if (characters() && !shown().length) {
       <sc-empty icon="people" [title]="filter() ? 'No ' + catLabel(filter()!).toLowerCase() + ' characters' : 'No characters yet'" message="Build each character's full profile: background, goals, fears, secrets and arc." />
     }
@@ -416,6 +416,7 @@ export class CharactersTab {
   rels = live<Relationship[]>(() => this.studio.relationships(this.movieId()), []);
   byId = computed(() => new Map((this.characters() ?? []).map(c => [c.id, c])));
   filter = signal<CharacterCategory | null>(null);
+  filters = computed<FilterGroup[]>(() => [{ title: 'Role', options: this.cats, value: this.filter, labelOf: this.catLabel }]);
   shown = computed(() => (this.characters() ?? []).filter(c => this.filter() == null || c.category === this.filter()));
   adding = signal(false); editingRel = signal<Relationship | null>(null); deleteRel = signal<Relationship | null>(null); exporting = signal(false);
   cats = CHARACTER_CATEGORIES; catLabel = (c: CharacterCategory) => CharacterCategory[c]; plural = plural;
@@ -425,7 +426,7 @@ export class CharactersTab {
 }
 
 @Component({
-  selector: 'sc-dialogues-tab', standalone: true, imports: [SearchBox, FilterChips, EmptyState, DialogueCard, DialogueEditDialog, ConfirmDialog],
+  selector: 'sc-dialogues-tab', standalone: true, imports: [SearchBox, FilterBar, EmptyState, DialogueCard, DialogueEditDialog, ConfirmDialog],
   template: `<div class="scroll-y fill"><div class="col gap-10" style="padding:12px 0 96px 0">
     <div class="px-16">
       <div class="label-large c-primary">Dialogue writing studio</div>
@@ -436,8 +437,7 @@ export class CharactersTab {
       </div>
       <sc-search placeholder="Search by keyword or character" [(value)]="query" />
     </div>
-    <sc-filter-chips [options]="cats" [(selected)]="category" [labelOf]="catLabel" />
-    @if (characters().length) { <sc-filter-chips [options]="charIds()" [(selected)]="charFilter" [labelOf]="charName" allLabel="All characters" /> }
+    <sc-filter-bar [groups]="filters()" />
     @if (dialogues() && !shown().length) {
       <sc-empty icon="chat_bubble_outline" title="No dialogues here yet" message="Collect punch lines, emotional moments, comedy and villain dialogues — character-wise and searchable." />
     }
@@ -462,6 +462,10 @@ export class DialoguesTab {
   names = computed(() => new Map(this.characters().map(c => [c.id, c.name])));
   charIds = computed(() => this.characters().map(c => c.id));
   category = signal<DialogueCategory | null>(null); charFilter = signal<number | null>(null); favOnly = signal(false); query = signal('');
+  filters = computed<FilterGroup[]>(() => [
+    { title: 'Type', options: this.cats, value: this.category, labelOf: this.catLabel },
+    { title: 'Character', options: this.charIds(), value: this.charFilter, labelOf: this.charName, allLabel: 'All characters' },
+  ]);
   editing = signal<Dialogue | null>(null); deleting = signal<Dialogue | null>(null);
   cats = DIALOGUE_CATEGORIES; catLabel = (c: DialogueCategory) => DialogueCategory[c]; plural = plural;
   charName = (id: number) => this.names().get(id) ?? '';
@@ -477,7 +481,7 @@ export class DialoguesTab {
 }
 
 @Component({
-  selector: 'sc-world-tab', standalone: true, imports: [FilterChips, EmptyState, Dialog, Picker, Field, ConfirmDialog],
+  selector: 'sc-world-tab', standalone: true, imports: [FilterBar, EmptyState, Dialog, Picker, Field, ConfirmDialog],
   template: `<div class="col fill">
     <div class="seg">
       @for (o of [0, 1]; track o) {
@@ -491,7 +495,7 @@ export class DialoguesTab {
             <div><div class="label-large c-primary">World building & research</div><div class="body-medium c-variant">{{plural(entries()?.length ?? 0, 'entry', 'entries')}}</div></div>
             <div><button class="btn tonal" (click)="editEntry(null)"><span class="mi s18">add</span>Entry</button></div>
           </div>
-          <sc-filter-chips [options]="cats" [(selected)]="category" [labelOf]="catLabel" />
+          <sc-filter-bar [groups]="filters()" />
           @if (entries() && !shownEntries().length) {
             <sc-empty icon="public" title="Build your world" message="Universe, fictional locations, history, rules, politics, organizations, families, mythology, technology and key story facts." />
           }
@@ -581,6 +585,7 @@ export class WorldTab {
     const o = this.drag(); if (o) { await this.studio.reorderTimeline(this.movieId(), o.map(e => e.id)); this.drag.set(null); }
   });
   category = signal<WorldCategory | null>(null);
+  filters = computed<FilterGroup[]>(() => [{ title: 'Category', options: this.cats, value: this.category, labelOf: this.catLabel }]);
   shownEntries = computed(() => (this.entries() ?? []).filter(e => this.category() == null || e.category === this.category()));
   cats = WORLD_CATEGORIES; catLabel = (c: WorldCategory) => WorldCategory[c]; plural = plural;
   entry = signal<WorldEntry | null>(null); eCat = signal<WorldCategory>('UNIVERSE'); eTitle = signal(''); eContent = signal('');
@@ -608,7 +613,7 @@ const TITLE_LABEL: Record<ProductionCategory, string> = {
 };
 
 @Component({
-  selector: 'sc-production-tab', standalone: true, imports: [FilterChips, EmptyState, Dialog, Picker, Field, ConfirmDialog],
+  selector: 'sc-production-tab', standalone: true, imports: [FilterBar, EmptyState, Dialog, Picker, Field, ConfirmDialog],
   template: `<div class="scroll-y fill"><div class="col gap-8" style="padding:12px 0 96px 0">
     <div class="px-16"><div class="card pad">
       <div class="label-large c-primary">Production planning</div>
@@ -619,7 +624,7 @@ const TITLE_LABEL: Record<ProductionCategory, string> = {
       <div class="linear" style="margin-top:10px;height:4px"><div [style.width.%]="all().length ? done() / all().length * 100 : 0"></div></div>
       <div style="margin-top:10px"><button class="btn tonal" (click)="open(null)"><span class="mi s18">add</span>Add item</button></div>
     </div></div>
-    <sc-filter-chips [options]="cats" [(selected)]="category" [labelOf]="chipLabel" />
+    <sc-filter-bar [groups]="filters()" />
     @if (items() && !shown().length) {
       <sc-empty icon="videocam" title="Nothing planned here yet" message="Track cast, crew, locations, props, costumes, vehicles, key scenes, schedule, checklist, budget and notes." />
     }
@@ -666,6 +671,7 @@ export class ProductionTab {
   items = live<ProductionItem[] | null>(() => this.studio.production(this.movieId()), null);
   all = computed(() => this.items() ?? []);
   category = signal<ProductionCategory | null>(null);
+  filters = computed<FilterGroup[]>(() => [{ title: 'Category', options: this.cats, value: this.category, labelOf: this.chipLabel }]);
   shown = computed(() => this.all().filter(p => this.category() == null || p.category === this.category()));
   done = computed(() => this.all().filter(p => p.isDone).length);
   budget = computed(() => this.sum(this.all()));
