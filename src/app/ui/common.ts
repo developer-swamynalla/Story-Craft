@@ -1,6 +1,6 @@
 import {
   AfterViewInit, Component, computed, Directive, effect, ElementRef, HostListener, inject, Injectable, input, model, OnDestroy, output, signal, TemplateRef,
-  ViewChild, contentChild, NgZone,
+  ViewChild, contentChild, NgZone, WritableSignal,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ImageStore } from '../data/images';
@@ -1182,4 +1182,74 @@ export class Sheet {
   dismiss = output<void>();
   @ViewChild('scrim') scrim?: ElementRef<HTMLElement>;
   @HostListener('document:keydown.escape') esc() { if (isTopOverlay(this.scrim?.nativeElement ?? null)) this.dismiss.emit(); }
+}
+
+/** One kind of filter shown in the Filters popup (null value = no filter, "All"). */
+export interface FilterGroup<T = any> { title: string; options: T[]; value: WritableSignal<T | null>; labelOf?: (o: T) => string; allLabel?: string; }
+
+/**
+ * Filters, compact: one "Filters" button (with a badge counting the active ones) that opens a popup with every
+ * filter group, and the active filters as small removable pills next to it. Replaces rows of filter chips.
+ */
+@Component({
+  selector: 'sc-filter-bar', standalone: true, imports: [Sheet],
+  template: `<div class="fbar">
+    <button type="button" class="fbtn" [class.on]="count() > 0" (click)="open.set(true)" aria-haspopup="dialog" [attr.aria-label]="count() ? 'Filters, ' + count() + ' on' : 'Filters'">
+      <span class="mi s18">tune</span>Filters@if (count()) { <span class="badge">{{count()}}</span> }
+    </button>
+    <div class="active">
+      @for (a of active(); track a.g.title) {
+        <button type="button" class="apill" (click)="a.g.value.set(null)" [attr.aria-label]="'Remove filter ' + a.label">{{a.label}}<span class="mi s16">close</span></button>
+      }
+      @if (count() > 1) { <button type="button" class="clear" (click)="clear()">Clear all</button> }
+    </div>
+    <ng-content />
+  </div>
+  @if (open()) {
+    <sc-sheet (dismiss)="open.set(false)">
+      <div class="s-title">Filters</div>
+      <div class="fbody">
+        @for (g of groups(); track g.title) {
+          @if (g.options.length) {
+            <div class="gtitle">{{g.title}}</div>
+            <div class="opts" role="radiogroup" [attr.aria-label]="g.title">
+              <button type="button" class="opt" role="radio" [class.sel]="g.value() == null" [attr.aria-checked]="g.value() == null" (click)="g.value.set(null)">{{g.allLabel ?? 'All'}}</button>
+              @for (o of g.options; track $index) {
+                <button type="button" class="opt" role="radio" [class.sel]="g.value() === o" [attr.aria-checked]="g.value() === o" (click)="g.value.set(g.value() === o ? null : o)">
+                  @if (g.value() === o) { <span class="mi s16">check</span> }{{label(g, o)}}</button>
+              }
+            </div>
+          }
+        }
+      </div>
+      <div class="ffoot">
+        <button class="btn outlined" [disabled]="!count()" (click)="clear()">Clear all</button>
+        <button class="btn filled grow" (click)="open.set(false)">Show results</button>
+      </div>
+    </sc-sheet>
+  }`,
+  styles: [`:host{display:block;flex:none}
+    .fbar{display:flex;align-items:center;gap:8px;padding:4px 16px 6px 16px;min-width:0}
+    .fbtn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 12px;border-radius:999px;border:1px solid var(--outline-variant-strong);background:var(--surface-container-lowest,var(--surface));color:var(--on-surface);font-size:.875rem;font-weight:600;cursor:pointer;flex:none}
+    .fbtn.on{border-color:var(--primary);background:color-mix(in srgb, var(--primary) 10%, transparent);color:var(--primary)}
+    .badge{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--primary);color:var(--on-primary);font-size:.75rem;display:inline-flex;align-items:center;justify-content:center}
+    .active{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;min-width:0;flex:1 1 auto}
+    .active::-webkit-scrollbar{display:none}
+    .apill{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 8px 0 12px;border-radius:999px;border:none;background:var(--secondary-container);color:var(--on-secondary-container);font-size:.8125rem;font-weight:500;cursor:pointer;white-space:nowrap;flex:none}
+    .clear{border:none;background:none;color:var(--primary);font-size:.8125rem;font-weight:600;cursor:pointer;white-space:nowrap;padding:0 4px;flex:none}
+    .fbody{padding:6px 20px 8px 20px;overflow-y:auto}
+    .gtitle{font-size:.75rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--on-surface-variant);margin:12px 0 8px 0}
+    .opts{display:flex;flex-wrap:wrap;gap:8px}
+    .opt{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--outline-variant-strong);background:transparent;color:var(--on-surface);font-size:.875rem;font-weight:500;cursor:pointer}
+    .opt.sel{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+    .ffoot{display:flex;gap:10px;padding:14px 20px 0 20px;border-top:1px solid var(--outline-variant);margin-top:8px}
+    .ffoot .btn{height:48px;border-radius:14px;justify-content:center}`],
+})
+export class FilterBar {
+  groups = input<FilterGroup[]>([]);
+  open = signal(false);
+  active = computed(() => this.groups().filter(g => g.value() != null).map(g => ({ g, label: this.label(g, g.value()) })));
+  count = computed(() => this.active().length);
+  label(g: FilterGroup, o: any) { return g.labelOf ? g.labelOf(o) : String(o); }
+  clear() { for (const g of this.groups()) g.value.set(null); }
 }

@@ -4,7 +4,7 @@ import { Idea, IDEA_TYPES, IdeaType, Movie, newIdea, ProjectStatus } from '../da
 import { StudioRepository } from '../data/studio';
 import { Dates, plural } from '../domain/utils';
 import { AutoSave } from '../ui/autosave';
-import { ConfirmDialog, Dialog, EmptyState, Field, SearchBox, FilterChips, ImagePickerBox, LocalImage, Picker, SaveIndicator, WindowSize } from '../ui/common';
+import { ConfirmDialog, Dialog, EmptyState, Field, SearchBox, FilterBar, FilterGroup, ImagePickerBox, LocalImage, Picker, SaveIndicator, WindowSize } from '../ui/common';
 import { TopBar } from '../ui/shell';
 import { Nav } from '../ui/nav';
 
@@ -32,7 +32,7 @@ export class IdeaCard {
 }
 
 @Component({
-  selector: 'sc-ideas', standalone: true, imports: [TopBar, SearchBox, FilterChips, EmptyState, IdeaCard],
+  selector: 'sc-ideas', standalone: true, imports: [TopBar, SearchBox, FilterBar, EmptyState, IdeaCard],
   template: `<div class="screen">
     <sc-topbar title="Ideas & Inspiration" [back]="false" [scrolled]="scrolled()">
       <button class="icon-btn" aria-label="Search ideas" (click)="toggleSearch()"><span class="mi">{{searching() ? 'close' : 'search'}}</span></button>
@@ -43,7 +43,7 @@ export class IdeaCard {
         @if (searching()) { <div style="padding:2px 0 8px 0"><sc-search placeholder="Search ideas" [autofocus]="true" [(value)]="query" /></div> }
         <div class="body-small c-variant">Capture every spark — then turn it into a movie or attach it to one.</div>
       </div>
-      <div style="margin:10px 0"><sc-filter-chips [options]="types" [(selected)]="type" [labelOf]="typeLabel" /></div>
+      <div style="margin:6px -16px 2px -16px"><sc-filter-bar [groups]="filters()" /></div>
       @if (ideas() && shown().length === 0) {
         <sc-empty icon="lightbulb" title="No ideas here yet" message="Story ideas, characters, scenes, climaxes, twists, dialogues, music, visual references and future concepts.">
           <button class="btn filled" (click)="create()">Capture an idea</button>
@@ -65,7 +65,9 @@ export class IdeasScreen {
   movies = live<Movie[]>(() => this.studio.activeMovies(), []);
   titles = computed(() => new Map(this.movies().map(m => [m.id, m.title])));
   types = IDEA_TYPES; typeLabel = (t: IdeaType) => IdeaType[t];
-  type = signal<IdeaType | null>(null); favOnly = signal(false); query = signal(''); searching = signal(false); scrolled = signal(false);
+  type = signal<IdeaType | null>(null);
+  filters = computed<FilterGroup[]>(() => [{ title: 'Idea type', options: this.types, value: this.type, labelOf: this.typeLabel }]);
+  favOnly = signal(false); query = signal(''); searching = signal(false); scrolled = signal(false);
   shown = computed(() => {
     const q = this.query().trim().toLowerCase();
     return (this.ideas() ?? []).filter(i => (this.type() == null || i.type === this.type()) && (!this.favOnly() || i.isFavorite) &&

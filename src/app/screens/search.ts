@@ -1,10 +1,10 @@
 import { Component, computed, effect, ElementRef, inject, input, OnInit, signal, viewChild } from '@angular/core';
 import { SearchKind, SearchKinds, SearchRepository, SearchResult } from '../data/search';
-import { EmptyState, FilterChips, ScValue } from '../ui/common';
+import { EmptyState, FilterBar, FilterGroup, ScValue } from '../ui/common';
 import { Nav } from '../ui/nav';
 
 @Component({
-  selector: 'sc-search', standalone: true, imports: [EmptyState, FilterChips, ScValue],
+  selector: 'sc-search', standalone: true, imports: [EmptyState, FilterBar, ScValue],
   template: `<div class="screen">
     <div class="topbar">
       <button class="icon-btn" aria-label="Back" (click)="nav.back()"><span class="mi">arrow_back</span></button>
@@ -16,7 +16,7 @@ import { Nav } from '../ui/nav';
     </div>
     @if (loading()) { <div class="progress"><div></div></div> }
     @if (kinds().length > 1) {
-      <div style="padding:6px 0"><sc-filter-chips [options]="kinds()" [(selected)]="kind" [labelOf]="kindLabel" /></div>
+      <div style="padding:2px 0"><sc-filter-bar [groups]="filters()" /></div>
     }
     <div class="screen-body scroll-y">
       <div class="col" style="gap:8px;padding:8px 16px 48px;max-width:900px;margin:0 auto">
@@ -50,6 +50,7 @@ export class SearchScreen implements OnInit {
   results = signal<SearchResult[]>([]);
   loading = signal(false);
   kind = signal<SearchKind | null>(null);
+  filters = computed<FilterGroup[]>(() => [{ title: 'Show', options: this.kinds(), value: this.kind, labelOf: this.kindLabel }]);
   private box = viewChild<ElementRef<HTMLInputElement>>('box');
   kinds = computed(() => [...new Set(this.results().map(r => r.kind))]);
   shown = computed(() => this.results().filter(r => this.kind() == null || r.kind === this.kind()));
