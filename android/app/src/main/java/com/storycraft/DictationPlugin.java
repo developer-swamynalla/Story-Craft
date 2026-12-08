@@ -95,7 +95,18 @@ public class DictationPlugin extends Plugin {
     /** Finish now and keep what was heard. */
     @PluginMethod
     public void stop(PluginCall call) {
-        main.post(() -> { if (listening) { stopRequested = true; if (recognizer != null) recognizer.stopListening(); } });
+        // Stop at once: hand over the words heard so far and end the session, rather than waiting for the speech
+        // service to wrap up (which can take seconds and made the Stop button feel broken).
+        main.post(() -> {
+            if (!listening) { state(); return; }
+            String p = partial;
+            stopRequested = true;
+            session++;
+            main.removeCallbacksAndMessages(null);
+            if (recognizer != null) try { recognizer.cancel(); } catch (Exception ignored) { }
+            if (p != null && !p.trim().isEmpty()) result(p.trim());
+            finish(null);
+        });
         call.resolve();
     }
 

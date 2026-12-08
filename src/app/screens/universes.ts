@@ -60,7 +60,7 @@ export interface PickItem { id: number; title: string; sub: string; group: strin
     </div>
     <div class="foot row gap-8">
       <span class="body-medium c-variant grow">{{chosen().size ? plural(chosen().size, kind()) + ' selected' : 'Nothing selected'}}</span>
-      <button class="btn text" (click)="dismiss.emit()">Cancel</button>
+      <button class="btn text d-cancel" (click)="dismiss.emit()">Cancel</button>
       <button class="btn filled" [disabled]="!chosen().size" (click)="done()"><span class="mi s18">link</span>Connect</button>
     </div>
   </sc-sheet>`,
@@ -123,7 +123,7 @@ export class ConnectSheet {
       </div>
     </div>
     <div actions>
-      <button class="btn text" (click)="dismiss.emit()">Cancel</button>
+      <button class="btn text d-cancel" (click)="dismiss.emit()">Cancel</button>
       <button class="btn filled" [disabled]="!name().trim()" (click)="create.emit({ name: name().trim(), description: description().trim(), movieIds: ordered() }); dismiss.emit()">Create</button>
     </div>
   </sc-dialog>`,

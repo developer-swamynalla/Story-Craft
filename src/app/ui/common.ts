@@ -202,7 +202,10 @@ export class MicButton {
   heard = output<string>();
   tint = input<string | null>(null);
   private voice = inject(VoiceInputService);
-  open() { this.voice.listen(t => this.heard.emit(t)); }
+  open() {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    this.voice.listen(t => this.heard.emit(t));
+  }
 }
 
 /** Rounded search box used on every list (My movies, Ideas, Library): soft pill with an icon and a clear button. */
@@ -278,7 +281,7 @@ export class Field {
     const v = this.value();
     const r = insertSpoken(v, el?.selectionStart ?? v.length, el?.selectionEnd ?? v.length, heard, !this.multi());
     this.set(r.text);
-    if (el) setTimeout(() => { el.focus(); el.setSelectionRange(r.cursor, r.cursor); }, 0);
+    if (el) setTimeout(() => { try { el.setSelectionRange(r.cursor, r.cursor); } catch { /* not a text box */ } }, 0);
   }
 }
 
@@ -317,7 +320,7 @@ export class SoftField {
     const el = this.box?.nativeElement; const v = this.value();
     const r = insertSpoken(v, el?.selectionStart ?? v.length, el?.selectionEnd ?? v.length, heard, false);
     this.value.set(r.text);
-    if (el) { el.value = r.text; el.dispatchEvent(new Event('sc-value')); setTimeout(() => { el.focus(); el.setSelectionRange(r.cursor, r.cursor); }, 0); }
+    if (el) { el.value = r.text; el.dispatchEvent(new Event('sc-value')); setTimeout(() => { try { el.setSelectionRange(r.cursor, r.cursor); } catch { /* not a text box */ } }, 0); }
   }
 }
 
@@ -442,7 +445,7 @@ export class Menu implements OnDestroy {
 @Component({
   selector: 'sc-picker', standalone: true, imports: [Menu],
   template: `
-  <button type="button" class="of has-label floated picker-of" [class.open]="m.open()" [class.empty]="isEmpty()" (click)="m.toggle($event)"
+  <button type="button" class="of has-label floated picker-of" [class.open]="m.open()" [class.is-empty]="isEmpty()" (click)="m.toggle($event)"
     aria-haspopup="listbox" [attr.aria-expanded]="m.open()" [attr.aria-label]="label() + ': ' + text()">
     @if (lead()) { <span class="mi mo s20 c-variant" style="margin-right:10px">{{lead()}}</span> }
     <span class="pv ellipsis">{{text()}}</span>
@@ -700,11 +703,16 @@ export function isTopOverlay(el: Element | null): boolean {
 // Dialogs
 // ---------------------------------------------------------------------------------------------
 
-/** A Material 3 dialog: title, scrolling body and actions on the right. */
+/**
+ * A popup, drawn as a bottom sheet: a round close button floating above it, the title over a divider, a scrolling
+ * body and full-width buttons at the bottom (the last one is the main action). Cancel buttons are hidden because the
+ * close button does the same.
+ */
 @Component({
   selector: 'sc-dialog', standalone: true, imports: [Portal],
   template: `<div #scrim scPortal class="scrim" (click)="dismiss.emit()">
     <div class="dialog" [class.narrow]="narrow()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [style.max-width.px]="maxWidth()">
+      <button type="button" class="d-close" aria-label="Close" (click)="dismiss.emit()"><span class="mi">close</span></button>
       @if (title()) { <div class="d-title">{{title()}}</div> }
       <div class="d-body"><ng-content /></div>
       <div class="d-actions"><ng-content select="[actions]" /></div>
@@ -724,7 +732,7 @@ export class Dialog {
   template: `<sc-dialog [title]="title()" [narrow]="true" (dismiss)="dismiss.emit()">
     <div class="pre">{{text()}}</div>
     <div actions>
-      <button class="btn text" (click)="dismiss.emit()">Cancel</button>
+      <button class="btn text d-cancel" (click)="dismiss.emit()">Cancel</button>
       <button class="btn text bold" [class.danger]="destructive()" (click)="confirm.emit(); dismiss.emit()">{{confirmLabel()}}</button>
     </div></sc-dialog>`,
 })
@@ -738,7 +746,7 @@ export class ConfirmDialog {
   template: `<sc-dialog [title]="title()" (dismiss)="dismiss.emit()">
     <sc-field [label]="label()" [(value)]="value" [multi]="!singleLine()" [minLines]="singleLine() ? 1 : 3" (enter)="ok()" />
     <div actions>
-      <button class="btn text" (click)="dismiss.emit()">Cancel</button>
+      <button class="btn text d-cancel" (click)="dismiss.emit()">Cancel</button>
       <button class="btn text" [disabled]="!value().trim()" (click)="ok()">{{confirmLabel()}}</button>
     </div></sc-dialog>`,
 })
@@ -1066,4 +1074,18 @@ export class Reorder {
     };
     target.addEventListener('pointermove', move); target.addEventListener('pointerup', up); target.addEventListener('pointercancel', up);
   }
+}
+
+/** A bottom sheet (scrim, rounded top, round close button above it). Tapping outside or Escape closes it. */
+@Component({
+  selector: 'sc-sheet', standalone: true, imports: [Portal],
+  template: `<div #scrim scPortal class="sheet-scrim" (click)="dismiss.emit()"><div class="sheet-holder" [class.tall]="tall()" (click)="$event.stopPropagation()">
+    <button type="button" class="d-close" aria-label="Close" (click)="dismiss.emit()"><span class="mi">close</span></button>
+    <div class="sheet" [class.tall]="tall()" role="dialog" aria-modal="true"><div class="handle"></div><ng-content /></div></div></div>`,
+})
+export class Sheet {
+  tall = input(false);
+  dismiss = output<void>();
+  @ViewChild('scrim') scrim?: ElementRef<HTMLElement>;
+  @HostListener('document:keydown.escape') esc() { if (isTopOverlay(this.scrim?.nativeElement ?? null)) this.dismiss.emit(); }
 }

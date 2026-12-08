@@ -58,7 +58,7 @@ Built with Angular 22 (standalone components and signals), Dexie, jsPDF and JSZi
 
 ## Android APK (the same app wrapped with Capacitor)
 
-The Android app (2.5.10) is this Angular app packaged for Android as **Story Craft** (`com.storycraft`, versionCode 36). It is signed with the same release key as the native Story Craft app, so it installs as an update of it, and Google Drive sign-in uses the Android OAuth client already set up for that key.
+The Android app (2.5.11) is this Angular app packaged for Android as **Story Craft** (`com.storycraft`, versionCode 37). It is signed with the same release key as the native Story Craft app, so it installs as an update of it, and Google Drive sign-in uses the Android OAuth client already set up for that key.
 
 On the phone, Google sign-in uses Android's own Google screen (android/app/src/main/java/com/storycraft/GoogleDrivePlugin.java), voice typing uses the phone's Google speech service, and Share and Save use Android's share sheet and the Documents/Story Craft folder.
 

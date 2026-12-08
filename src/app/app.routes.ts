@@ -26,6 +26,5 @@ export const routes: Routes = [
   { path: 'search', loadComponent: () => import('./screens/search').then(m => m.SearchScreen) },
   { path: 'universes', loadComponent: () => import('./screens/universes').then(m => m.UniversesScreen) },
   { path: 'universe/:id', loadComponent: () => import('./screens/universes').then(m => m.UniverseScreen) },
-  { path: 'voice', loadComponent: () => import('./screens/voice-notes').then(m => m.VoiceNotesScreen) },
   { path: '**', redirectTo: '' },
 ];

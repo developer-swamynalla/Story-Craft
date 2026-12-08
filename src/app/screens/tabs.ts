@@ -312,7 +312,7 @@ export const RELATION_TYPES = ['Family', 'Parent / Child', 'Siblings', 'Spouse',
       @if (type() === 'Other' || !types.includes(type())) { <sc-field label="Describe the relationship type" [(value)]="custom" /> }
       <sc-field label="Notes" [(value)]="desc" [multi]="true" [minLines]="2" />
     </div>
-    <div actions><button class="btn text" (click)="dismiss.emit()">Cancel</button><button class="btn text" [disabled]="from()?.id === to()?.id" (click)="ok()">Save</button></div>
+    <div actions><button class="btn text d-cancel" (click)="dismiss.emit()">Cancel</button><button class="btn text" [disabled]="from()?.id === to()?.id" (click)="ok()">Save</button></div>
   </sc-dialog>`,
 })
 export class RelationshipDialog implements OnInit {
@@ -342,7 +342,7 @@ export class RelationshipDialog implements OnInit {
   selector: 'sc-new-character', standalone: true, imports: [Dialog, Field, Picker],
   template: `<sc-dialog title="New character" (dismiss)="dismiss.emit()">
     <div class="col gap-10"><sc-field label="Name" [(value)]="name" caps="words" /><sc-picker label="Category" [options]="cats" [(selected)]="cat" [labelOf]="catLabel" /></div>
-    <div actions><button class="btn text" (click)="dismiss.emit()">Cancel</button><button class="btn text" [disabled]="!name().trim()" (click)="create.emit({ name: name().trim(), cat: cat() }); dismiss.emit()">Create</button></div>
+    <div actions><button class="btn text d-cancel" (click)="dismiss.emit()">Cancel</button><button class="btn text" [disabled]="!name().trim()" (click)="create.emit({ name: name().trim(), cat: cat() }); dismiss.emit()">Create</button></div>
   </sc-dialog>`,
 })
 export class NewCharacterDialog {
@@ -541,7 +541,7 @@ export class DialoguesTab {
         <sc-field label="Title" [(value)]="eTitle" />
         <sc-field label="Details" [(value)]="eContent" [multi]="true" [minLines]="6" />
       </div>
-      <div actions><button class="btn text" (click)="entry.set(null)">Cancel</button><button class="btn text" [disabled]="!eTitle().trim()" (click)="saveEntry(e)">Save</button></div>
+      <div actions><button class="btn text d-cancel" (click)="entry.set(null)">Cancel</button><button class="btn text" [disabled]="!eTitle().trim()" (click)="saveEntry(e)">Save</button></div>
     </sc-dialog>
   }
   @if (event(); as e) {
@@ -551,7 +551,7 @@ export class DialoguesTab {
         <sc-field label="Event" [(value)]="vTitle" />
         <sc-field label="Description" [(value)]="vDesc" [multi]="true" [minLines]="4" />
       </div>
-      <div actions><button class="btn text" (click)="event.set(null)">Cancel</button><button class="btn text" [disabled]="!vTitle().trim()" (click)="saveEvent(e)">Save</button></div>
+      <div actions><button class="btn text d-cancel" (click)="event.set(null)">Cancel</button><button class="btn text" [disabled]="!vTitle().trim()" (click)="saveEvent(e)">Save</button></div>
     </sc-dialog>
   }
   @if (delEntry(); as e) {
@@ -651,7 +651,7 @@ const TITLE_LABEL: Record<ProductionCategory, string> = {
         @if (hasCost(fCat())) { <sc-field label="Estimated cost" [value]="fCost()" (valueChange)="fCost.set($event.replace(regexCost, ''))" inputMode="decimal" /> }
         <sc-field label="Details" [(value)]="fDetails" [multi]="true" [minLines]="3" />
       </div>
-      <div actions><button class="btn text" (click)="editing.set(null)">Cancel</button><button class="btn text" [disabled]="!fTitle().trim()" (click)="save(p)">Save</button></div>
+      <div actions><button class="btn text d-cancel" (click)="editing.set(null)">Cancel</button><button class="btn text" [disabled]="!fTitle().trim()" (click)="save(p)">Save</button></div>
     </sc-dialog>
   }
   @if (deleting(); as p) {
