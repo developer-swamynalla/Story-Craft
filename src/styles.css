@@ -180,6 +180,18 @@ a { color: var(--primary); }
 .of .trail .icon-btn, .soft-box .icon-btn { width: 36px; height: 36px; }
 .of.multi .trail { align-items: flex-start; padding-top: 2px; min-height: 0; }
 
+/* Modern look (2.5.12): every outlined field shows its label above a soft, rounded, filled box, like the soft
+   fields, instead of a label cut into the border. */
+.of { background: var(--background); border-radius: 12px; }
+.of.has-label { margin-top: 22px; }
+.of > fieldset { inset: 0; padding: 0; border: 1px solid var(--outline-variant-strong); border-radius: inherit; transition: border-color .15s, box-shadow .15s; }
+.of > fieldset > legend { display: none; }
+.of:focus-within > fieldset, .of.picker-of.open > fieldset, .of.picker-of:focus-visible > fieldset { border: 1px solid var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.of > label, .of.floated > label { top: -22px; left: 2px; transform: none; font-size: .75rem; line-height: 1rem; font-weight: 500; max-width: 100%; color: var(--on-surface-variant); }
+.of.has-label:not(.floated) input::placeholder, .of.has-label:not(.floated) textarea::placeholder { color: var(--on-surface-variant); opacity: .6; }
+.of.picker-of:hover > fieldset { border-color: var(--outline); }
+.of.picker-of.open:hover > fieldset { border-color: var(--primary); }
+
 /* Soft fields (Overview / character form) */
 .soft-field { display: flex; flex-direction: column; min-width: 0; width: 100%; }
 .soft-field > .lbl { font-size: .75rem; line-height: 1rem; font-weight: 500; color: var(--on-surface-variant); margin-bottom: 6px;
@@ -248,10 +260,10 @@ input[type=range].slider { width: 100%; accent-color: var(--primary); height: 32
 .dialog { position: relative; background: var(--surface-container-lowest, var(--surface)); color: var(--on-surface); border-radius: 22px 22px 0 0; padding: 0;
   width: 100%; max-width: 640px; min-width: 280px; max-height: calc(100% - 96px - var(--safe-top)); display: flex; flex-direction: column;
   box-shadow: 0 -6px 24px rgba(0,0,0,.14); animation: up .22s ease-out; }
-.d-close { position: absolute; left: 50%; top: -66px; transform: translateX(-50%); width: 52px; height: 52px; border-radius: 50%; border: none;
+.d-close { position: absolute; left: 50%; top: -52px; transform: translateX(-50%); width: 38px; height: 38px; border-radius: 50%; border: none;
   background: var(--inverse-surface); color: var(--inverse-on-surface); display: flex; align-items: center; justify-content: center; cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0,0,0,.25); z-index: 1; }
-.d-close .mi { font-size: 28px; }
+  box-shadow: 0 2px 8px rgba(0,0,0,.22); z-index: 1; }
+.d-close .mi { font-size: 20px; }
 .dialog > .d-title { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; padding: 18px 20px 14px 20px; border-bottom: 1px solid var(--outline-variant); flex: none; }
 .dialog > .d-body { font-size: .9375rem; line-height: 1.375rem; color: var(--on-surface-variant); overflow-y: auto; min-height: 0; flex: 1 1 auto;
   padding: 16px 20px 4px 20px; overscroll-behavior: contain; }
@@ -410,3 +422,25 @@ input, textarea { touch-action: manipulation; }
 
 /* Visible focus for keyboard users (and none for taps) */
 .btn:focus-visible, .icon-btn:focus-visible, .chip:focus-visible, .card.click:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---------- Popups, 2.5.13: drag-down to close, handle, glassy close button, spring-in ---------- */
+.scrim, .sheet-scrim { background: rgba(8,14,12,.5); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+.dialog, .sheet { border-radius: 28px 28px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.6);
+  animation: sheet-in .42s cubic-bezier(.2,.9,.25,1.08); will-change: transform; }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+.dialog > .handle, .sheet > .handle { width: 40px; height: 5px; border-radius: 3px; background: var(--outline-variant-strong); margin: 10px auto 0 auto; flex: none; cursor: grab; }
+.sheet > .handle { margin-bottom: 12px; }
+.dialog > .d-title { padding-top: 10px; font-weight: 700; letter-spacing: -.01em; border-bottom-color: color-mix(in srgb, var(--outline-variant) 70%, transparent); }
+.sheet .s-title { font-weight: 700; letter-spacing: -.01em; border-bottom-color: color-mix(in srgb, var(--outline-variant) 70%, transparent); }
+.d-close { top: -50px; background: rgba(20,26,23,.55); color: #fff; border: 1px solid rgba(255,255,255,.28);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 6px 18px rgba(0,0,0,.25);
+  animation: close-in .35s .08s both cubic-bezier(.2,.9,.25,1.2); transition: transform .12s; }
+.d-close:active { transform: translateX(-50%) scale(.9); }
+@keyframes close-in { from { opacity: 0; transform: translateX(-50%) translateY(12px) scale(.6); } }
+.d-actions .btn { border-radius: 14px; transition: transform .1s, box-shadow .15s; }
+.d-actions .btn:active:not(:disabled) { transform: scale(.98); }
+.d-actions .btn:last-child:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 88%, white), var(--primary));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 32%, transparent); }
+.d-actions .btn.danger:last-child:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--error) 88%, white), var(--error));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--error) 30%, transparent); }
+html.dark .dialog, html.dark .sheet { box-shadow: 0 -12px 40px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06); }
