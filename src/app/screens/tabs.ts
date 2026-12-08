@@ -78,7 +78,6 @@ export class PlainInput {
       <div class="col gap-14" style="flex:1.2 1 0;min-width:0">
         <div class="soft-card">
           <div class="label-large c-primary">The story in brief</div>
-          <sc-soft-field label="Logline" [value]="movie().logline" [minLines]="2" placeholder="Your whole film in one or two sentences." (valueChange)="edit.emit({ logline: $event })" />
           <sc-soft-field label="Story concept" [value]="movie().concept" [minLines]="3" placeholder="The idea, the world and the central question of your film." (valueChange)="edit.emit({ concept: $event })" />
           <sc-soft-field label="Short synopsis" [value]="movie().shortSynopsis" [minLines]="4" (valueChange)="edit.emit({ shortSynopsis: $event })" />
           <sc-soft-field label="Director's notes" [value]="movie().directorNotes" [minLines]="4" (valueChange)="edit.emit({ directorNotes: $event })" />
@@ -563,7 +562,7 @@ export class DialoguesTab {
   }`,
   styles: [`:host{display:block;height:100%}
     .seg{display:flex;margin:10px 16px;border:1px solid var(--outline);border-radius:999px;overflow:hidden;flex:none}
-    .seg button{flex:1 1 0;min-height:40px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;color:var(--on-surface);font-size:.875rem;font-weight:500}
+    .seg button{flex:1 1 0;height:calc(var(--control-h) - 2px);border:none;background:transparent;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;color:var(--on-surface);font-size:.875rem;font-weight:500}
     .seg button+button{border-left:1px solid var(--outline)}
     .seg button.sel{background:var(--secondary-container);color:var(--on-secondary-container)}
     .rail-col{width:28px;display:flex;flex-direction:column;align-items:center;flex:none}

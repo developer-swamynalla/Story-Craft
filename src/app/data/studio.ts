@@ -45,6 +45,18 @@ export class StudioRepository {
   async createMovie(title: string, genre = '', logline = '', concept = '', extra: Partial<Movie> = {}): Promise<number> {
     return db.movies.add(forInsert(newMovie({ ...extra, title: title.trim() || 'Untitled Movie', genre, logline, concept })));
   }
+  /**
+   * The logline field was removed in 2.5.8. Text written there (in older versions, or synced from a device still on
+   * one) moves to the start of the story concept, so nothing typed is ever lost. Runs on start and after a restore.
+   */
+  async foldLoglines(): Promise<number> {
+    const list = (await db.movies.toArray()).filter(m => m.logline?.trim());
+    for (const m of list) {
+      const concept = m.concept.trim() ? `${m.logline.trim()}\n\n${m.concept}` : m.logline.trim();
+      await db.movies.update(m.id, { concept, logline: '', updatedAt: now() });
+    }
+    return list.length;
+  }
   async updateMovie(m: Movie) { await db.movies.put({ ...m, updatedAt: now() }); }
   async setFavorite(id: number, fav: boolean) { await db.movies.update(id, { isFavorite: fav }); }
   async markOpened(id: number) { await db.movies.update(id, { lastOpenedAt: now() }); }

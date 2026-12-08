@@ -200,7 +200,7 @@ export class MicButton {
 @Component({
   selector: 'sc-search', standalone: true, imports: [ScValue],
   template: `<label class="search-pill" [class.focused]="focused()">
-    <span class="mi s22 c-primary">search</span>
+    <span class="mi s20 c-primary">search</span>
     <input #box type="search" [scValue]="value()" [placeholder]="placeholder()" (input)="value.set($any($event.target).value)" enterkeyhint="search"
       (focus)="focused.set(true)" (blur)="focused.set(false)" [attr.aria-label]="placeholder()" autocapitalize="none" autocomplete="off" spellcheck="false" />
     @if (value()) { <button type="button" class="icon-btn s36" (mousedown)="$event.preventDefault()" (click)="clear()" aria-label="Clear"><span class="mi s20">close</span></button> }
@@ -504,8 +504,8 @@ export class SoftPicker {
       <button type="button" role="radio" [attr.aria-checked]="o === selected()" [class.sel]="o === selected()" (click)="selected.set(o); changed.emit(o)">
         <span class="ellipsis">{{labelOf()(o)}}</span></button>
     }</div>`,
-  styles: [`.choice{display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--surface-container-high);width:100%}
-    button{flex:1 1 0;min-width:0;min-height:44px;border:none;border-radius:999px;background:transparent;color:var(--on-surface);font-size:.875rem;font-weight:500;cursor:pointer;padding:0 6px;transition:background-color .2s}
+  styles: [`.choice{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--surface-container-high);width:100%;height:var(--control-h);box-sizing:border-box}
+    button{flex:1 1 0;min-width:0;height:100%;border:none;border-radius:999px;background:transparent;color:var(--on-surface);font-size:.875rem;font-weight:500;cursor:pointer;padding:0 6px;transition:background-color .2s}
     button.sel{background:var(--primary);color:var(--on-primary)}`],
 })
 export class ChoiceRow<T = any> {

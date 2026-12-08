@@ -219,35 +219,10 @@ export class UniverseList {
 })
 export class UniversesScreen { nav = inject(Nav); }
 
-/** Quick new movie from inside a universe: a title and its format. */
-@Component({
-  selector: 'sc-new-universe-movie', standalone: true, imports: [Dialog, Field],
-  template: `<sc-dialog title="New movie in this universe" (dismiss)="dismiss.emit()">
-    <div class="col gap-12">
-      <sc-field label="Movie title *" [(value)]="title" caps="words" />
-      <div class="label-large c-variant">Format</div>
-      <div class="row wrap gap-8">
-        @for (f of formats; track f.name) {
-          <button class="chip" [class.selected-strong]="f.name === format()" (click)="format.set(f.name)"><span class="mi mo s16">{{f.icon}}</span>{{f.name}}</button>
-        }
-      </div>
-    </div>
-    <div actions>
-      <button class="btn text" (click)="dismiss.emit()">Cancel</button>
-      <button class="btn filled" [disabled]="!title().trim()" (click)="create.emit({ title: title().trim(), format: format() }); dismiss.emit()">Create</button>
-    </div>
-  </sc-dialog>`,
-})
-export class NewUniverseMovieDialog {
-  formats = [formatOf('Feature Film'), formatOf('Short Film'), formatOf('Web Series'), formatOf('TV Series'), formatOf('Documentary'), formatOf('Anthology'), formatOf('Music Video'), formatOf('Other')];
-  title = signal(''); format = signal('Feature Film');
-  create = output<{ title: string; format: string }>(); dismiss = output<void>();
-}
-
 /** One universe: its story world, its movies (in order) and its characters. */
 @Component({
   selector: 'sc-universe', standalone: true,
-  imports: [Menu, SoftField, ImagePickerBox, SaveIndicator, Poster, CharacterAvatar, ConnectSheet, ConfirmDialog, NewUniverseMovieDialog],
+  imports: [Menu, SoftField, ImagePickerBox, SaveIndicator, Poster, CharacterAvatar, ConnectSheet, ConfirmDialog],
   template: `<div class="screen">
     <div class="topbar">
       <button class="icon-btn" aria-label="Back" (click)="save.flush(); nav.back()"><span class="mi">arrow_back</span></button>
@@ -285,7 +260,7 @@ export class NewUniverseMovieDialog {
               <button class="btn tonal small" (click)="addMenu.toggle($event)"><span class="mi s18">add</span>Add</button>
               <sc-menu #addMenu>
                 <button class="menu-item" (click)="connectingMovies.set(true)"><span class="mi mo">link</span>Connect existing movies</button>
-                <button class="menu-item" (click)="newMovie.set(true)"><span class="mi mo">add_circle_outline</span>New movie in this universe</button>
+                <button class="menu-item" (click)="newMovieHere()"><span class="mi mo">add_circle_outline</span>New movie in this universe</button>
               </sc-menu>
             </div>
             @if (!movies().length) {
@@ -344,7 +319,6 @@ export class NewUniverseMovieDialog {
     <sc-connect-sheet kind="character" title="Connect characters" hint="Pick characters from any of your movies. Characters of connected movies are listed first."
       searchHint="Find a character or movie" empty="No characters yet" [items]="charItems()" [linked]="linkedChars()" (connect)="connectChars($event)" (dismiss)="connectingChars.set(false)" />
   }
-  @if (newMovie()) { <sc-new-universe-movie (create)="createMovie($event)" (dismiss)="newMovie.set(false)" /> }
   @if (confirmDelete()) {
     <sc-confirm [title]="'Delete “' + (u()?.name ?? '') + '”?'" text="Only the universe and its connections are removed. Every movie and character stays exactly as it is."
       confirmLabel="Delete" [destructive]="true" (confirm)="remove()" (dismiss)="confirmDelete.set(false)" />
@@ -370,7 +344,7 @@ export class UniverseScreen implements OnInit, OnDestroy {
   chars = live(() => this.studio.universeCharacters(this.id()), [] as { link: UniverseCharacter; character: Character; movie: Movie }[]);
   allMovies = live(() => this.studio.activeMovies(), [] as Movie[]);
   allChars = live(() => this.studio.allCharactersWithMovies(), [] as { character: Character; movie: Movie }[]);
-  connectingMovies = signal(false); connectingChars = signal(false); newMovie = signal(false); confirmDelete = signal(false);
+  connectingMovies = signal(false); connectingChars = signal(false); confirmDelete = signal(false);
   save = new AutoSave<Universe>(u => this.studio.updateUniverse(u));
   plural = plural;
   private sub: { unsubscribe(): void } | null = null;
@@ -409,12 +383,7 @@ export class UniverseScreen implements OnInit, OnDestroy {
     const n = await this.studio.addCharactersTo(this.id(), ids);
     if (n) showToast(`${plural(n, 'character')} connected`);
   }
-  async createMovie(e: { title: string; format: string }) {
-    await this.save.flush();
-    const id = await this.studio.createMovie(e.title, '', '', '', { format: e.format });
-    await this.studio.addMoviesTo(this.id(), [id]);
-    this.nav.workspace(id, 'OVERVIEW');
-  }
+  async newMovieHere() { await this.save.flush(); this.nav.go(['/newMovie'], { universe: this.id() }); }
   async disconnectMovie(l: UniverseMovie, m: Movie) {
     await this.studio.removeMovieFrom(l.universeId, l.movieId);
     this.undo.show(`“${m.title}” disconnected. The movie is unchanged.`, () => this.studio.restoreMovieLink(l));

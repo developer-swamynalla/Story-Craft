@@ -102,7 +102,7 @@ export class ExportManager {
       ['Status', ProjectStatus[m.status]], ['Target audience', m.targetAudience], ['Theme', m.theme]] as [string, string][]).filter(p => (p[1] ?? '').trim());
   }
   private prose(m: Movie): [string, string][] {
-    return ([['Logline', m.logline], ['Story Concept', m.concept], ['Short Synopsis', m.shortSynopsis], ['Detailed Synopsis', m.detailedSynopsis]] as [string, string][])
+    return ([['Story Concept', m.concept], ['Short Synopsis', m.shortSynopsis], ['Detailed Synopsis', m.detailedSynopsis]] as [string, string][])
       .filter(p => p[1].trim());
   }
 
@@ -164,7 +164,7 @@ export class ExportManager {
     if (m.alternativeTitle.trim()) { w.space(6); w.text(m.alternativeTitle, { size: 14, italic: true, font: 'SERIF', color: grey }, { align: 'CENTER' }); }
     w.space(14);
     w.text(kind, { size: 11, bold: true, font: 'SANS', color: gold }, { align: 'CENTER' });
-    let brief = (m.logline.trim() || m.concept).trim();
+    let brief = m.concept.trim();
     if (brief.length > 320) { brief = brief.slice(0, 320); brief = brief.slice(0, Math.max(0, brief.lastIndexOf(' '))) + '…'; }
     if (brief) { w.space(24); w.text(`“${brief}”`, { size: 12, italic: true, font: 'SERIF' }, { xOffset: 40, width: w.contentWidth - 80, align: 'CENTER' }); }
     if (author.trim()) { w.space(30); w.text(`Written by\n${author}`, { size: 12, font: 'SERIF' }, { align: 'CENTER' }); }

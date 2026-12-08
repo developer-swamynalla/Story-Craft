@@ -7,14 +7,14 @@ import { plural, Tags } from '../domain/utils';
 import { EmptyState, Field, SearchBox, FilterChips, Menu, WindowSize } from '../ui/common';
 import { TopBar } from '../ui/shell';
 import { Nav } from '../ui/nav';
-import { MovieCard, NewMovie, NewMovieDialog } from './movie-parts';
+import { MovieCard } from './movie-parts';
 import { ImportBackupFlow } from './settings';
 
 const STATUSES = Object.keys(ProjectStatus) as ProjectStatus[];
 const STATUS_ORDER = (s: ProjectStatus) => STATUSES.indexOf(s);
 
 @Component({
-  selector: 'sc-movies', standalone: true, imports: [TopBar, Menu, SearchBox, FilterChips, EmptyState, MovieCard, NewMovieDialog, ImportBackupFlow],
+  selector: 'sc-movies', standalone: true, imports: [TopBar, Menu, SearchBox, FilterChips, EmptyState, MovieCard, ImportBackupFlow],
   template: `<div class="screen">
     <sc-topbar title="My Movies" [back]="false" [scrolled]="scrolled()">
       <button class="icon-btn" aria-label="Filter movies" (click)="toggleSearch()"><span class="mi">{{showSearch() ? 'close' : 'search'}}</span></button>
@@ -39,7 +39,7 @@ const STATUS_ORDER = (s: ProjectStatus) => STATUSES.indexOf(s);
       @if (list() && list()!.length === 0) {
         <sc-empty icon="movie" [title]="filtering() ? 'No movies match' : 'No movie projects yet'"
           [message]="filtering() ? 'Try clearing the filters.' : 'Every project gets its own private workspace. Create one, or import a backup.'">
-          @if (filtering()) { <button class="btn filled" (click)="clear()">Clear filters</button> } @else { <button class="btn filled" (click)="showNew.set(true)">New movie</button> }
+          @if (filtering()) { <button class="btn filled" (click)="clear()">Clear filters</button> } @else { <button class="btn filled" (click)="newMovie()">New movie</button> }
         </sc-empty>
       } @else {
         <div class="grid" [style.grid-template-columns]="'repeat(auto-fill, minmax(' + (win.wide() ? 200 : 160) + 'px, 1fr))'" style="padding:12px 16px 96px 16px">
@@ -48,9 +48,8 @@ const STATUS_ORDER = (s: ProjectStatus) => STATUSES.indexOf(s);
         </div>
       }
     </div>
-    <button class="fab" aria-label="New movie" (click)="showNew.set(true)"><span class="mi">add</span></button>
+    <button class="fab" aria-label="New movie" (click)="newMovie()"><span class="mi">add</span></button>
   </div>
-  @if (showNew()) { <sc-new-movie (create)="create($event)" (dismiss)="showNew.set(false)" /> }
   @if (importing()) { <sc-import-backup (finished)="importing.set(false)" /> }`,
 })
 export class MoviesScreen {
@@ -61,7 +60,7 @@ export class MoviesScreen {
   s = this.settings.settings;
   all = live<Movie[] | null>(() => this.studio.activeMovies(), null);
   query = signal(''); status = signal<ProjectStatus | null>(null); favOnly = signal(false); tag = signal<string | null>(null);
-  showSearch = signal(false); showNew = signal(false); importing = signal(false); scrolled = signal(false);
+  showSearch = signal(false); importing = signal(false); scrolled = signal(false);
   statuses = STATUSES; statusLabel = (s: ProjectStatus) => ProjectStatus[s]; tagLabel = (t: string) => '#' + t;
   sorts = Object.keys(MovieSort) as MovieSort[]; sortLabel = (k: MovieSort) => MovieSort[k];
   tags = computed(() => {
@@ -75,7 +74,7 @@ export class MoviesScreen {
     const q = this.query().trim().toLowerCase(); const st = this.status(); const tag = this.tag()?.toLowerCase();
     const f = l.filter(m => (st == null || m.status === st) && (!this.favOnly() || m.isFavorite) &&
       (tag == null || Tags.parse(m.tags).some(t => t.toLowerCase() === tag)) &&
-      (!q || [m.title, m.alternativeTitle, m.genre, m.logline, m.language, m.tags].some(x => x.toLowerCase().includes(q))));
+      (!q || [m.title, m.alternativeTitle, m.genre, m.language, m.tags].some(x => x.toLowerCase().includes(q))));
     switch (this.s().movieSort) {
       case 'TITLE': return f.sort((a, b) => a.title.toLowerCase().localeCompare(b.title.toLowerCase()));
       case 'CREATED': return f.sort((a, b) => b.createdAt - a.createdAt);
@@ -86,8 +85,5 @@ export class MoviesScreen {
   count = computed(() => plural(this.list()?.length ?? 0, 'project'));
   toggleSearch() { this.showSearch.set(!this.showSearch()); if (!this.showSearch()) this.query.set(''); }
   clear() { this.query.set(''); this.status.set(null); this.favOnly.set(false); this.tag.set(null); }
-  async create(e: NewMovie) {
-    const id = await this.studio.createMovie(e.title, e.genre, '', e.concept, { language: e.language, format: e.format, formatDetails: e.formatDetails, runtimeMinutes: e.runtimeMinutes });
-    this.nav.workspace(id, 'OVERVIEW');
-  }
+  newMovie() { this.nav.go(['/newMovie']); }
 }

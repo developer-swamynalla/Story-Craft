@@ -10,7 +10,7 @@ import { GoogleAuth, SIGN_IN_AGAIN } from '../sync/drive';
 import { EmptyState, ProfileAvatar, WindowSize } from '../ui/common';
 import { Nav, TopRoute } from '../ui/nav';
 import { showToast } from '../platform/platform';
-import { MovieRow, NewMovie, NewMovieDialog } from './movie-parts';
+import { MovieRow } from './movie-parts';
 import { ProjectStatus } from '../data/models';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -114,7 +114,7 @@ function greeting(): string {
 }
 
 @Component({
-  selector: 'sc-home', standalone: true, imports: [NgTemplateOutlet, ProfileAvatar, SyncPausedBanner, StudioSummary, EmptyState, MovieRow, NewMovieDialog],
+  selector: 'sc-home', standalone: true, imports: [NgTemplateOutlet, ProfileAvatar, SyncPausedBanner, StudioSummary, EmptyState, MovieRow],
   template: `
   <div class="screen">
     <div class="header" [class.shadow]="scrolled() && !win.tablet()" [class.tab]="win.tablet()">
@@ -201,24 +201,23 @@ function greeting(): string {
         @if (last(); as l) {
           <button class="btn hbtn white" [class.grow]="!tablet" [style.min-width.px]="tablet ? 160 : null" (click)="nav.workspace(l.id, 'STORY')"><span class="mi s18">edit</span>Write</button>
         }
-        <button class="btn hbtn line" [class.grow]="!tablet" [style.min-width.px]="tablet ? 160 : null" (click)="showNew.set(true)"><span class="mi s18">add</span>New movie</button>
+        <button class="btn hbtn line" [class.grow]="!tablet" [style.min-width.px]="tablet ? 160 : null" (click)="newMovie()"><span class="mi s18">add</span>New movie</button>
       </div>
     </div>
   </ng-template>
   <ng-template #empty>
     <sc-empty icon="movie" title="Your first film starts here" message="Create a movie project to open its own workspace for story, screenplay, characters, scenes and production.">
-      <button class="btn filled" (click)="showNew.set(true)">Create a movie</button>
+      <button class="btn filled" (click)="newMovie()">Create a movie</button>
     </sc-empty>
   </ng-template>
-  @if (showNew()) { <sc-new-movie (create)="create($event)" (dismiss)="showNew.set(false)" /> }
   `,
   styles: [`
     .header { background: var(--background); padding: calc(var(--safe-top) + 10px) 16px 12px 16px; position: relative; z-index: 2; transition: box-shadow .2s; flex: none; }
     .header.tab { padding-left: 32px; padding-right: 32px; }
     .header.shadow { box-shadow: 0 3px 6px rgba(0,0,0,.12); }
-    .search { height: 48px; border-radius: 24px; background: var(--surface-container); border: 1px solid var(--outline-variant); display: flex; align-items: center;
+    .search { height: var(--control-h); border-radius: calc(var(--control-h) / 2); background: var(--surface-container); border: 1px solid var(--outline-variant); display: flex; align-items: center;
       gap: 10px; padding: 0 16px; cursor: pointer; text-align: left; min-width: 0; }
-    .round { width: 44px; height: 44px; border-radius: 50%; background: var(--surface-container); border: 1px solid var(--outline-variant); display: flex;
+    .round { width: var(--control-h); height: var(--control-h); border-radius: 50%; background: var(--surface-container); border: 1px solid var(--outline-variant); display: flex;
       align-items: center; justify-content: center; cursor: pointer; color: var(--on-surface); flex: none; }
     .hero { border-radius: var(--r-lg); padding: 18px; background: linear-gradient(135deg, var(--hero-top), var(--hero-bottom)); display: flex; flex-direction: column; }
     :host { --hero-top: var(--primary); --hero-bottom: var(--on-primary-container); }
@@ -248,13 +247,9 @@ export class HomeScreen {
   last = computed(() => this.lastOpened() ?? this.movies()?.[0] ?? null);
   favs = computed(() => (this.movies() ?? []).filter(m => m.isFavorite));
   scrolled = signal(false);
-  showNew = signal(false);
   recent(n: number) { return (this.movies() ?? []).slice(0, n); }
   lastLine(l: Movie) {
     return l.lastOpenedAt > 0 ? `${ProjectStatus[l.status]} · opened ${Dates.relative(l.lastOpenedAt)}` : `${ProjectStatus[l.status]} · edited ${Dates.relative(l.updatedAt)}`;
   }
-  async create(e: NewMovie) {
-    const id = await this.studio.createMovie(e.title, e.genre, '', e.concept, { language: e.language, format: e.format, formatDetails: e.formatDetails, runtimeMinutes: e.runtimeMinutes });
-    this.nav.workspace(id, 'OVERVIEW');
-  }
+  newMovie() { this.nav.go(['/newMovie']); }
 }

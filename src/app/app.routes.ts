@@ -14,6 +14,7 @@ export const routes: Routes = [
   { path: 'settings/backup', component: BackupSettings },
   { path: 'settings/privacy', component: PrivacySettings },
   { path: 'trash', component: TrashScreen },
+  { path: 'newMovie', loadComponent: () => import('./screens/movie-parts').then(m => m.NewMovieScreen) },
   { path: 'idea/:id', component: IdeaEditScreen },
   { path: 'movie/:id', loadComponent: () => import('./screens/workspace').then(m => m.WorkspaceScreen) },
   { path: 'story/:movieId/:section', loadComponent: () => import('./screens/story').then(m => m.StoryEditorScreen) },
