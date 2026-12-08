@@ -37,7 +37,7 @@ export class ReadList {
   nav = inject(Nav);
   movies = input<Movie[]>([]);
   sub = (m: Movie) => [m.genre, m.language].filter(s => s.trim()).join(' · ') || `Edited ${Dates.relative(m.updatedAt)}`;
-  brief = (m: Movie) => m.logline.trim() || m.concept.trim();
+  brief = (m: Movie) => m.concept.trim();
 }
 
 @Component({
@@ -103,7 +103,7 @@ export class AllCharacters {
     </sc-topbar>
     <div class="lib-head" (pointerdown)="swipeStart($event)" (pointerup)="swipeEnd($event)" (pointercancel)="sx = null">
     <div class="px-16" style="padding-top:6px;padding-bottom:6px">
-      <button class="search-pill" (click)="nav.go(['/search'])"><span class="mi s22 c-primary">search</span><span class="c-variant ellipsis">Search stories, screenplays, characters…</span></button>
+      <button class="search-pill" (click)="nav.go(['/search'])"><span class="mi s20 c-primary">search</span><span class="c-variant ellipsis">Search stories, screenplays, characters…</span></button>
     </div>
     <div class="px-16" style="padding-top:8px;padding-bottom:8px"><sc-choice-row [options]="[0, 1, 2, 3]" [(selected)]="tab" [labelOf]="tabLabel" /></div>
     </div>

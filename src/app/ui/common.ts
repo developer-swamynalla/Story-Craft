@@ -49,7 +49,12 @@ export class WindowSize {
       if (up) requestAnimationFrame(() => requestAnimationFrame(revealFocused));
     });
     // Hide the bottom bar as soon as a text box is tapped, so the screen changes once rather than twice.
-    document.addEventListener('focusin', e => { if (nativeKb != null && isText(e.target as Element)) this.keyboard.set(true); });
+    document.addEventListener('focusin', e => {
+      if (!isText(e.target as Element)) return;
+      if (nativeKb != null) this.keyboard.set(true);
+      // Moving to another box while the keyboard is already open: bring it out from under the keyboard or a bottom bar.
+      if (nativeKb || (nativeKb == null && this.keyboard())) setTimeout(revealFocused, 80);
+    });
     document.addEventListener('focusout', () => setTimeout(() => { if (nativeKb === false && !isText(document.activeElement)) this.keyboard.set(false); }, 200));
   }
 }
@@ -69,15 +74,19 @@ function visibleBottom(): number {
 export function revealFocused() {
   const el = document.activeElement as HTMLElement | null;
   if (!el || !isText(el)) return;
-  const bottom = visibleBottom();
+  const scroller = scrollParent(el);
+  // The visible area is the scrolling part of the screen above the keyboard: a top bar, or a bottom bar such as
+  // New movie's Cancel / Create (which sits just above the keyboard), must not cover the box.
+  const box = scroller?.getBoundingClientRect();
+  const bottom = Math.min(visibleBottom(), box?.bottom ?? Infinity);
+  const top = Math.max(56, box?.top ?? 0);
   const r = el.getBoundingClientRect();
   // For a tall box, the caret's line is what matters: approximate it with the box's last visible line.
   const lh = parseFloat(getComputedStyle(el).lineHeight) || 24;
-  const caretBottom = r.height > bottom * 0.5 ? Math.min(r.bottom, r.top + caretOffset(el, lh) + lh) : r.bottom;
-  if (caretBottom <= bottom - 12 && r.top >= 56) return;
-  const scroller = scrollParent(el);
+  const caretBottom = r.height > (bottom - top) * 0.5 ? Math.min(r.bottom, r.top + caretOffset(el, lh) + lh) : r.bottom;
+  if (caretBottom <= bottom - 12 && r.top >= top) return;
   if (!scroller) { el.scrollIntoView({ block: 'nearest' }); return; }
-  const delta = caretBottom > bottom - 12 ? caretBottom - (bottom - 24) : r.top - 72;
+  const delta = caretBottom > bottom - 12 ? caretBottom - (bottom - 24) : r.top - (top + 16);
   scroller.scrollBy({ top: delta, behavior: 'smooth' });
 }
 
@@ -200,7 +209,7 @@ export class MicButton {
 @Component({
   selector: 'sc-search', standalone: true, imports: [ScValue],
   template: `<label class="search-pill" [class.focused]="focused()">
-    <span class="mi s22 c-primary">search</span>
+    <span class="mi s20 c-primary">search</span>
     <input #box type="search" [scValue]="value()" [placeholder]="placeholder()" (input)="value.set($any($event.target).value)" enterkeyhint="search"
       (focus)="focused.set(true)" (blur)="focused.set(false)" [attr.aria-label]="placeholder()" autocapitalize="none" autocomplete="off" spellcheck="false" />
     @if (value()) { <button type="button" class="icon-btn s36" (mousedown)="$event.preventDefault()" (click)="clear()" aria-label="Clear"><span class="mi s20">close</span></button> }
@@ -504,8 +513,8 @@ export class SoftPicker {
       <button type="button" role="radio" [attr.aria-checked]="o === selected()" [class.sel]="o === selected()" (click)="selected.set(o); changed.emit(o)">
         <span class="ellipsis">{{labelOf()(o)}}</span></button>
     }</div>`,
-  styles: [`.choice{display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--surface-container-high);width:100%}
-    button{flex:1 1 0;min-width:0;min-height:44px;border:none;border-radius:999px;background:transparent;color:var(--on-surface);font-size:.875rem;font-weight:500;cursor:pointer;padding:0 6px;transition:background-color .2s}
+  styles: [`.choice{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--surface-container-high);width:100%;height:var(--control-h);box-sizing:border-box}
+    button{flex:1 1 0;min-width:0;height:100%;border:none;border-radius:999px;background:transparent;color:var(--on-surface);font-size:.875rem;font-weight:500;cursor:pointer;padding:0 6px;transition:background-color .2s}
     button.sel{background:var(--primary);color:var(--on-primary)}`],
 })
 export class ChoiceRow<T = any> {

@@ -33,8 +33,8 @@ export class SearchRepository {
     const titles = new Map(movies.map(m => [m.id, m.title]));
     const byId = new Map(movies.map(m => [m.id, m]));
     const out: SearchResult[] = [];
-    for (const m of movies.filter(m => has(m.title, m.alternativeTitle, m.logline, m.concept, m.shortSynopsis, m.detailedSynopsis, m.theme, m.genre, m.tags)).slice(0, 50))
-      out.push({ kind: 'MOVIE', title: m.title, movieTitle: null, snippet: snippet([m.logline, m.concept, m.shortSynopsis, m.detailedSynopsis, m.genre, m.tags].filter(x => x?.trim()).join(' · '), q), route: ['/movie', m.id] });
+    for (const m of movies.filter(m => has(m.title, m.alternativeTitle, m.concept, m.shortSynopsis, m.detailedSynopsis, m.theme, m.genre, m.tags)).slice(0, 50))
+      out.push({ kind: 'MOVIE', title: m.title, movieTitle: null, snippet: snippet([m.concept, m.shortSynopsis, m.detailedSynopsis, m.genre, m.tags].filter(x => x?.trim()).join(' · '), q), route: ['/movie', m.id] });
     for (const s of (await db.story_sections.toArray()).filter(s => titles.has(s.movieId) && has(s.content)).slice(0, 100))
       out.push({ kind: 'STORY', title: partLabel(byId.get(s.movieId), s.section), movieTitle: titles.get(s.movieId)!, snippet: snippet(s.content, q), route: ['/story', s.movieId, s.section] });
     for (const s of (await db.scenes.toArray()).filter(s => titles.has(s.movieId) && has(s.title, s.location, s.description, s.action, s.dialogueNotes, s.emotionalTone,

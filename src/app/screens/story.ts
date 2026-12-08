@@ -262,7 +262,7 @@ export class StoryReaderScreen {
   by = computed(() => new Map(this.story().map(s => [s.section, s.content])));
   /** The written parts in the order of the movie's format. */
   written = computed(() => storyParts(this.movie(), s => !!(this.by().get(s) ?? '').trim()).filter(p => (this.by().get(p.key) ?? '').trim()));
-  brief = computed(() => { const m = this.movie(); return m ? (m.logline.trim() || m.concept.trim()) : ''; });
+  brief = computed(() => { const m = this.movie(); return m ? m.concept.trim() : ''; });
   total = computed(() => this.story().reduce((n, s) => n + TextStats.words(s.content), 0));
   minutes = computed(() => TextStats.readingMinutes(this.story().map(s => s.content).join(' ')));
   body = computed(() => `font-family:${editorFamily(this.settings.settings().editorFont)};font-size:${this.size()}px;line-height:${this.size() * 1.7}px;color:var(--on-background)`);

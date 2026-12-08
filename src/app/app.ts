@@ -7,6 +7,7 @@ import { IntroOverlay, Toast, VoiceHost } from './ui/shell';
 import { Nav, TOP_DESTS } from './ui/nav';
 import { SyncManager } from './sync/sync-manager';
 import { BackupRepository } from './data/backup';
+import { StudioRepository } from './data/studio';
 import { AutoSave } from './ui/autosave';
 import { ProfileScreen } from './screens/profile';
 import { App as CapApp } from '@capacitor/app';
@@ -69,6 +70,7 @@ export class App {
   win = inject(WindowSize);
   private sync = inject(SyncManager);
   private backup = inject(BackupRepository);
+  private studio = inject(StudioRepository);
   s = this.settings.settings;
   dests = TOP_DESTS;
   brand = computed(() => brandOf(this.s().palette));
@@ -79,6 +81,7 @@ export class App {
     (window as any).storyCraftImport = async (text: string, replaceAll = false) => this.backup.import(await this.backup.read(new Blob([text])), replaceAll);
     (window as any).storyCraftExport = async () => this.backup.encode(await this.backup.fullBackup());
     // Device sync (only when turned on): when the app opens or comes back, and as it leaves.
+    this.studio.foldLoglines().catch(() => {});
     this.sync.requestSync(); this.sync.startWatching();
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') { this.sync.requestSync(); this.sync.startWatching(); }

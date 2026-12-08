@@ -12,7 +12,7 @@ import { BackupFolder } from '../platform/backup-folder';
 
 import { isNativeApp } from '../platform/platform';
 /** Shown in Settings: the Android app shows its real version, the website adds "web". */
-export const APP_VERSION = isNativeApp ? '2.5.7' : '2.5.7-web';
+export const APP_VERSION = isNativeApp ? '2.5.9' : '2.5.9-web';
 export const FORMAT = 'cinema-studio-backup';
 export const ENTRY = 'cinema_studio_backup.json';
 const AUTO_INTERVAL = 12 * 60 * 60 * 1000;
@@ -230,7 +230,9 @@ export class BackupRepository {
         let title = b.movie.title;
         if (existing.has(title.toLowerCase())) title = `${title} (Restored ${Dates.date(file.createdAt)})`;
         existing.add(title.toLowerCase());
-        const movieId = await db.movies.add(forInsert({ ...b.movie, id: 0, title, posterPath: img(b.movie.posterPath), deletedAt: null }));
+        // The logline field is gone (2.5.8): its text moves to the start of the story concept.
+        const ll = (b.movie.logline ?? '').trim(), concept = ll ? (b.movie.concept?.trim() ? `${ll}\n\n${b.movie.concept}` : ll) : b.movie.concept;
+        const movieId = await db.movies.add(forInsert({ ...b.movie, id: 0, title, concept, logline: '', posterPath: img(b.movie.posterPath), deletedAt: null }));
         movieMap.set(b.movie.id, movieId);
         titles.push(title);
         for (const s of b.story) await db.story_sections.put(forInsert({ ...s, id: 0, movieId }));

@@ -112,6 +112,7 @@ a { color: var(--primary); }
 .icon-btn:disabled { opacity: .38; cursor: default; }
 .icon-btn.s40 { width: 40px; height: 40px; } .icon-btn.s40::after { inset: 0; }
 .icon-btn.s36 { width: 36px; height: 36px; } .icon-btn.s36::after { inset: 0; }
+.icon-btn.s32 { width: 32px; height: 32px; } .icon-btn.s32::after { inset: 0; }
 .fab { position: absolute; right: 16px; bottom: 16px; width: 56px; height: 56px; border-radius: 16px; border: none; cursor: pointer;
   background: var(--primary); color: var(--on-primary); display: flex; align-items: center; justify-content: center; z-index: 5;
   box-shadow: 0 3px 5px rgba(0,0,0,.2), 0 1px 18px rgba(0,0,0,.12); }
@@ -183,19 +184,19 @@ a { color: var(--primary); }
 .soft-field > .lbl { font-size: .75rem; line-height: 1rem; font-weight: 500; color: var(--on-surface-variant); margin-bottom: 6px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .soft-field:focus-within > .lbl { color: var(--primary); }
-.soft-box { display: flex; align-items: center; border-radius: var(--r-field); background: var(--background); border: 1px solid transparent;
-  padding: 2px 2px 2px 14px; min-width: 0; }
+.soft-box { display: flex; align-items: center; border-radius: var(--r-field); background: var(--background); border: 1px solid var(--outline-variant-strong);
+  padding: 2px 2px 2px 14px; transition: border-color .15s, box-shadow .15s; min-width: 0; }
 .soft-box.multi { align-items: flex-start; }
-.soft-field:focus-within .soft-box { border: 1.5px solid var(--primary); }
+.soft-field:focus-within .soft-box { border-color: var(--primary); box-shadow: 0 0 0 .5px var(--primary); }
 .soft-box input, .soft-box textarea { flex: 1 1 0; min-width: 0; border: none; outline: none; background: transparent; padding: 10px 0;
   font-size: 1rem; line-height: 1.5rem; color: var(--on-surface); caret-color: var(--primary); resize: none; }
 .soft-box textarea { overflow: hidden; display: block; }
 .soft-box input::placeholder, .soft-box textarea::placeholder { color: var(--on-surface-variant); opacity: .6; }
 .soft-picker { display: flex; align-items: center; gap: 8px; border-radius: var(--r-field); background: var(--background); padding: 0 8px 0 14px;
-  height: 50px; cursor: pointer; min-width: 0; border: 1px solid transparent; width: 100%; text-align: left; color: var(--on-surface);
+  height: 50px; cursor: pointer; min-width: 0; border: 1px solid var(--outline-variant-strong); width: 100%; text-align: left; color: var(--on-surface);
   font-size: 1rem; line-height: 1.5rem; transition: border-color .15s; }
 .soft-picker .ph { color: var(--on-surface-variant); opacity: .6; }
-.soft-picker:focus-visible, .soft-picker.open { outline: none; border: 1.5px solid var(--primary); }
+.soft-picker:focus-visible, .soft-picker.open { outline: none; border-color: var(--primary); box-shadow: 0 0 0 .5px var(--primary); }
 .soft-field.active > .lbl { color: var(--primary); }
 .caret { color: var(--on-surface-variant); transition: transform .18s ease; flex: none; }
 .open > .caret, .open .caret { transform: rotate(180deg); color: var(--primary); }
@@ -348,11 +349,13 @@ textarea, input { -webkit-user-select: text; user-select: text; }
 html, body { overscroll-behavior: none; }
 
 /* ---------- Search pill (My movies, Ideas, Library, Home) ---------- */
-.search-pill { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 16px; border-radius: 24px; width: 100%;
+/* One compact height for search boxes and tab/choice rows on every screen. */
+:root { --control-h: 40px; }
+.search-pill { display: flex; align-items: center; gap: 8px; height: var(--control-h); padding: 0 4px 0 14px; border-radius: calc(var(--control-h) / 2); width: 100%;
   background: var(--surface-container-lowest, #fff); border: 1px solid var(--outline-variant); box-shadow: 0 1px 2px rgba(0,0,0,.05);
   transition: border-color .15s, box-shadow .15s; cursor: text; min-width: 0; }
 .search-pill.focused { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
-.search-pill input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 1rem; color: var(--on-surface); height: 100%; padding: 0; }
+.search-pill input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: .9375rem; color: var(--on-surface); height: 100%; padding: 0; }
 .search-pill input::placeholder { color: var(--on-surface-variant); opacity: .85; }
 .search-pill input::-webkit-search-cancel-button { display: none; }
 button.search-pill { cursor: pointer; text-align: left; padding-right: 16px; }
