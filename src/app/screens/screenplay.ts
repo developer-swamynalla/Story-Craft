@@ -5,7 +5,7 @@ import { StudioRepository } from '../data/studio';
 import { newElement, ScreenplayFormatter, ScriptCodec, ScriptElement } from '../domain/screenplay';
 import { UndoHistory } from '../domain/utils';
 import { AutoSave } from '../ui/autosave';
-import { Field, Menu, MicButton, Picker, SaveIndicator } from '../ui/common';
+import { Field, FIELD_SIZING, growTextarea, Menu, MicButton, Picker, revealFocused, SaveIndicator, ScValue } from '../ui/common';
 import { Nav } from '../ui/nav';
 import { insertSpoken } from '../voice/dictation';
 import { ExportRequest } from '../export/export-manager';
@@ -27,7 +27,7 @@ function lineStyle(t: ScriptElementType): string {
 }
 
 @Component({
-  selector: 'sc-scene-script', standalone: true, imports: [Menu, MicButton, Picker, Field, SaveIndicator, ExportSheet],
+  selector: 'sc-scene-script', standalone: true, imports: [Menu, MicButton, Picker, Field, SaveIndicator, ExportSheet, ScValue],
   template: `<div class="screen">
     <div class="topbar">
       <button class="icon-btn" aria-label="Back" (click)="flush(); nav.back()"><span class="mi">arrow_back</span></button>
@@ -64,7 +64,7 @@ function lineStyle(t: ScriptElementType): string {
           <div class="row line" [style.padding-top.px]="el.type === 'DIALOGUE' || el.type === 'PARENTHETICAL' || first ? 0 : 10">
             <div class="grow" style="min-width:0" [style]="style(el.type)">
               <textarea class="sl mono" rows="1" [attr.data-id]="el.id" [class.focused]="focusedId() === el.id"
-                [value]="el.text" [placeholder]="placeholder(el.type)" [attr.autocapitalize]="caps(el.type) ? 'characters' : 'sentences'"
+                [scValue]="el.text" [placeholder]="placeholder(el.type)" [attr.autocapitalize]="caps(el.type) ? 'characters' : 'sentences'"
                 (focus)="focusedId.set(el.id)" (input)="onInput(el, $event)" (keydown)="onKey(el, $event)"></textarea>
             </div>
             <div class="slot">@if (focusedId() === el.id && long(el.type)) { <sc-mic (heard)="spoken(el, $event)" /> }</div>
@@ -72,11 +72,12 @@ function lineStyle(t: ScriptElementType): string {
               <button class="icon-btn s36" aria-label="Line actions" (mousedown)="$event.preventDefault()" (click)="m.toggle($event)"><span class="mi s20 c-variant">more_vert</span></button>
             }
               <sc-menu #m>
-                <div class="label-small c-primary" style="padding:6px 16px">{{typeLabel(el.type)}}</div>
+                <div class="menu-heading">{{typeLabel(el.type)}}</div>
                 <button class="menu-item" (click)="addAfter(el.id)"><span class="mi">add</span>Insert line below</button>
                 @if (!first) { <button class="menu-item" (click)="move(el.id, -1)"><span class="mi mo">arrow_upward</span>Move up</button> }
                 @if (!last) { <button class="menu-item" (click)="move(el.id, 1)"><span class="mi mo">arrow_downward</span>Move down</button> }
-                <button class="menu-item" (click)="remove(el.id)"><span class="mi mo">delete</span>Delete line</button>
+                <div class="menu-divider"></div>
+                <button class="menu-item danger" (click)="remove(el.id)"><span class="mi mo">delete</span>Delete line</button>
               </sc-menu>
             </div>
           </div>
@@ -160,19 +161,19 @@ export class SceneScriptScreen implements OnInit, OnDestroy {
     const n = { ...s, ...p }; this.scene.set(n); this.headingSave.submit(n);
   }
 
-  private commit(next: ScriptElement[], coalesce: boolean) {
+  private commit(next: ScriptElement[], coalesce: boolean, relayout = true) {
     const now = Date.now();
     if (!coalesce || now - this.lastRecord > 1500) { this.history.record(this.elements()); this.lastRecord = now; }
     this.elements.set(next); this.scriptSave.submit(next); this.refresh();
-    this.resizeAll();
+    if (relayout) this.resizeAll();
   }
   private refresh() { this.canUndo.set(this.history.canUndo); this.canRedo.set(this.history.canRedo); }
 
   private box(id: string) { return this.host.nativeElement.querySelector(`textarea[data-id="${id}"]`) as HTMLTextAreaElement | null; }
+  /** Only needed on older WebViews (newer ones size each line to its text with CSS, without any script). */
   private resizeAll() {
-    setTimeout(() => this.host.nativeElement.querySelectorAll('textarea.sl').forEach((t: Element) => {
-      const a = t as HTMLTextAreaElement; a.style.height = 'auto'; a.style.height = a.scrollHeight + 'px';
-    }));
+    if (FIELD_SIZING) return;
+    setTimeout(() => this.host.nativeElement.querySelectorAll('textarea.sl').forEach((t: Element) => growTextarea(t as HTMLTextAreaElement)));
   }
   private focus(id: string, at: number, force = false) {
     setTimeout(() => {
@@ -180,15 +181,16 @@ export class SceneScriptScreen implements OnInit, OnDestroy {
       const b = this.box(id); if (!b) return;
       if (force || document.activeElement !== b) { b.focus({ preventScroll: false }); const p = Math.max(0, Math.min(at, b.value.length)); b.setSelectionRange(p, p); }
       this.focusedId.set(id);
-      b.scrollIntoView({ block: 'nearest' });
+      revealFocused();
     });
   }
 
   onInput(el: ScriptElement, e: Event) {
     const t = e.target as HTMLTextAreaElement;
-    t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px';
+    growTextarea(t);
     const list = this.elements(); const i = list.findIndex(x => x.id === el.id); if (i < 0) return;
-    if (t.value !== list[i].text) this.commit(list.map((x, k) => (k === i ? { ...x, text: t.value } : x)), true);
+    // Typing changes one line only: no other line is measured or redrawn.
+    if (t.value !== list[i].text) this.commit(list.map((x, k) => (k === i ? { ...x, text: t.value } : x)), true, false);
   }
 
   /** Enter starts the next line (character → dialogue → character…). In an action block a single Enter is a line break; a second one moves on. */

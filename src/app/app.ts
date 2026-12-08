@@ -76,7 +76,8 @@ export class App {
 
   constructor() {
     // Lets tests load a backup file's text straight in.
-    (window as any).storyCraftImport = async (text: string) => this.backup.import(await this.backup.read(new Blob([text])), false);
+    (window as any).storyCraftImport = async (text: string, replaceAll = false) => this.backup.import(await this.backup.read(new Blob([text])), replaceAll);
+    (window as any).storyCraftExport = async () => this.backup.encode(await this.backup.fullBackup());
     // Device sync (only when turned on): when the app opens or comes back, and as it leaves.
     this.sync.requestSync(); this.sync.startWatching();
     document.addEventListener('visibilitychange', () => {

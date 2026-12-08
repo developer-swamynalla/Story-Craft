@@ -6,6 +6,7 @@ import { ConfirmDialog, ImagePickerBox, SaveIndicator, SoftField, SoftPicker, Wi
 import { Nav } from '../ui/nav';
 import { ExportRequest } from '../export/export-manager';
 import { ExportSheet } from './parts';
+import { CharacterUniverses } from './universes';
 
 /** Quick picks for a new stage; the name can be changed afterwards. */
 export const STAGE_SUGGESTIONS = ['Child', 'Teen', 'Young', 'Adult', 'Middle age', 'Old'];
@@ -151,7 +152,7 @@ export class LifeStagesCard {
 }
 
 @Component({
-  selector: 'sc-character-edit', standalone: true, imports: [SoftField, SoftPicker, ImagePickerBox, SaveIndicator, ConfirmDialog, ExportSheet, LifeStagesCard],
+  selector: 'sc-character-edit', standalone: true, imports: [SoftField, SoftPicker, ImagePickerBox, SaveIndicator, ConfirmDialog, ExportSheet, LifeStagesCard, CharacterUniverses],
   template: `<div class="screen">
     <div class="topbar">
       <button class="icon-btn" aria-label="Back" (click)="flushAll(); nav.back()"><span class="mi">arrow_back</span></button>
@@ -184,6 +185,7 @@ export class LifeStagesCard {
             <sc-soft-field label="Physical appearance" [minLines]="3" [value]="c.appearance" (valueChange)="edit({ appearance: $event })" />
             <sc-soft-field label="Personality" [minLines]="3" [value]="c.personality" (valueChange)="edit({ personality: $event })" />
           </div>
+          <sc-character-universes [characterId]="c.id" />
           @for (k of kinds; track k) {
             <sc-life-stages [kind]="k" [stages]="ofKind(k)" (add)="addStage($event, k)" (edit)="editStage($event)" (move)="moveStage($event.st, $event.by)" (remove)="deleteStage($event)" />
           }

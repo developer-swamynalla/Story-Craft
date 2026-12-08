@@ -1,5 +1,5 @@
 import { db, forInsert } from '../data/db';
-import { FIELD_ORDER, ordered } from '../data/models';
+import { FIELD_ORDER, OMIT_WHEN_EMPTY, ordered } from '../data/models';
 import { ImageStore, imageName } from '../data/images';
 import { uuid } from '../domain/utils';
 
@@ -70,6 +70,20 @@ export class SyncEngine {
     t('timeline', db.timeline_events, { refs: { movieId: 'movies' }, updatedAt: () => null }),
     t('production', db.production_items, { refs: { movieId: 'movies' }, updatedAt: () => null }),
     t('ideas', db.ideas, { refs: { movieId: 'movies' }, optional: new Set(['movieId']), paths: ['imagePath'] }),
+    // 2.5.7: universes and their links. Older versions keep these records in the shared copy untouched.
+    t('universes', db.universes, { paths: ['coverPath'] }),
+    t('universe_movies', db.universe_movies, {
+      refs: { universeId: 'universes', movieId: 'movies' }, hasId: false, key: r => `${r.universeId}_${r.movieId}`, updatedAt: () => null,
+      insert: async r => { await db.universe_movies.put({ universeId: r.universeId, movieId: r.movieId, position: r.position ?? 0, addedAt: r.addedAt ?? Date.now() }); return 0; },
+      update: async () => {}, delete: async r => { await db.universe_movies.delete([r.universeId, r.movieId]); },
+      fixedUid: o => { const u = str(o, 'universeId'), m = str(o, 'movieId'); return u && m ? `um:${u}:${m}` : null; },
+    }),
+    t('universe_characters', db.universe_characters, {
+      refs: { universeId: 'universes', characterId: 'characters' }, hasId: false, key: r => `${r.universeId}_${r.characterId}`, updatedAt: () => null,
+      insert: async r => { await db.universe_characters.put({ universeId: r.universeId, characterId: r.characterId, addedAt: r.addedAt ?? Date.now() }); return 0; },
+      update: async () => {}, delete: async r => { await db.universe_characters.delete([r.universeId, r.characterId]); },
+      fixedUid: o => { const u = str(o, 'universeId'), c = str(o, 'characterId'); return u && c ? `uc:${u}:${c}` : null; },
+    }),
   ];
   private byName = new Map(this.tables.map(x => [x.name, x]));
 
@@ -86,6 +100,8 @@ export class SyncEngine {
     const out: Record<string, any> = {};
     for (const k of FIELD_ORDER[table]) if (k !== 'id' && !(table === 'movies' && k === 'lastOpenedAt') && k in o) out[k] = o[k];
     for (const k of Object.keys(o)) if (!(k in out) && k !== 'id' && !(table === 'movies' && k === 'lastOpenedAt')) out[k] = o[k];
+    // Newer fields are only shared once they hold something, so unchanged records keep the same fingerprint.
+    for (const k of OMIT_WHEN_EMPTY[table] ?? []) if (out[k] === '' || out[k] == null) delete out[k];
     return out;
   }
 

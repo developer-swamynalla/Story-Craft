@@ -23,6 +23,8 @@ export const routes: Routes = [
   { path: 'scene/:id', loadComponent: () => import('./screens/scene').then(m => m.SceneDetailScreen) },
   { path: 'character/:id', loadComponent: () => import('./screens/character').then(m => m.CharacterEditScreen) },
   { path: 'search', loadComponent: () => import('./screens/search').then(m => m.SearchScreen) },
+  { path: 'universes', loadComponent: () => import('./screens/universes').then(m => m.UniversesScreen) },
+  { path: 'universe/:id', loadComponent: () => import('./screens/universes').then(m => m.UniverseScreen) },
   { path: 'voice', loadComponent: () => import('./screens/voice-notes').then(m => m.VoiceNotesScreen) },
   { path: '**', redirectTo: '' },
 ];

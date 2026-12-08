@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, OnInit, output, signal } fr
 import { SettingsService, ThemePalette } from '../data/settings';
 import { brandOf } from './theme';
 import { Dictation, joinSpoken, VOICE_LANGUAGES, voiceLanguageName, voiceProblemText, VoiceInputService } from '../voice/dictation';
-import { AutosizeDirective, Dialog, EnglishLettersButton } from './common';
+import { AutosizeDirective, Dialog, EnglishLettersButton, ScValue } from './common';
 import { deviceWord, isNativeApp, micAllowed, requestMic, toastText } from '../platform/platform';
 
 /** The Story Craft camera-on-a-stand mark, drawn from the same shapes as the app icon. */
@@ -100,7 +100,7 @@ export function tidySpoken(before: string, heard: string): string {
 
 /** The shared "Speak to type" popup: language chips, a big mic, the words heard so far (editable), OK / Cancel. */
 @Component({
-  selector: 'sc-voice-host', standalone: true, imports: [Dialog, EnglishLettersButton, AutosizeDirective],
+  selector: 'sc-voice-host', standalone: true, imports: [Dialog, EnglishLettersButton, AutosizeDirective, ScValue],
   template: `
   @if (voice.target()) {
     <sc-dialog title="Speak to type" [maxWidth]="560" (dismiss)="cancel()">
@@ -123,7 +123,7 @@ export function tidySpoken(before: string, heard: string): string {
           <div class="live body-large" [class.c-variant]="!shown()">{{shown() || 'Your words will appear here'}}</div>
         } @else {
           <div class="of r12" style="border-radius:4px"><fieldset><legend></legend></fieldset>
-            <div class="in-wrap"><textarea [autosize]="3" [value]="transcript()" (input)="transcript.set($any($event.target).value)" placeholder="Your words will appear here"></textarea></div></div>
+            <div class="in-wrap"><textarea [autosize]="3" [scValue]="transcript()" (input)="transcript.set($any($event.target).value)" placeholder="Your words will appear here"></textarea></div></div>
           <div class="row gap-8" style="justify-content:space-between">
             <sc-english-letters [text]="transcript()" (changed)="transcript.set($event)" />
             @if (transcript().trim()) { <button class="btn text" (click)="transcript.set('')"><span class="mi mo s18">backspace</span>Clear</button> }

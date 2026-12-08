@@ -3,7 +3,7 @@ import { db, forInsert } from './db';
 import { ImageStore } from './images';
 import {
   Character, CharacterCategory, CharacterStage, Dialogue, Idea, inDevelopment, KIND_STAGE, Movie, newCharacter, newIdea, newMovie, newScene, newStage,
-  now, ProductionItem, Relationship, Scene, StorySection, TimelineEvent, WorldEntry,
+  newUniverse, now, ProductionItem, Relationship, Scene, StorySection, TimelineEvent, Universe, UniverseCharacter, UniverseMovie, WorldEntry,
 } from './models';
 import { ScriptCodec, ScriptElement } from '../domain/screenplay';
 
@@ -42,8 +42,8 @@ export class StudioRepository {
     return { totalMovies: list.length, inDevelopment: list.filter(m => inDevelopment(m.status)).length, completed: list.filter(m => m.status === 'COMPLETED').length, characters: chars, scenes };
   }
 
-  async createMovie(title: string, genre = '', logline = '', concept = ''): Promise<number> {
-    return db.movies.add(forInsert(newMovie({ title: title.trim() || 'Untitled Movie', genre, logline, concept })));
+  async createMovie(title: string, genre = '', logline = '', concept = '', extra: Partial<Movie> = {}): Promise<number> {
+    return db.movies.add(forInsert(newMovie({ ...extra, title: title.trim() || 'Untitled Movie', genre, logline, concept })));
   }
   async updateMovie(m: Movie) { await db.movies.put({ ...m, updatedAt: now() }); }
   async setFavorite(id: number, fav: boolean) { await db.movies.update(id, { isFavorite: fav }); }
@@ -57,6 +57,9 @@ export class StudioRepository {
     const charIds = await db.characters.where('movieId').equals(id).primaryKeys();
     await db.scene_characters.where('sceneId').anyOf(sceneIds).delete();
     await db.scene_characters.where('characterId').anyOf(charIds).delete();
+    // Universe links go too (the universes themselves stay).
+    await db.universe_movies.where('movieId').equals(id).delete();
+    await db.universe_characters.where('characterId').anyOf(charIds).delete();
     await db.character_stages.where('characterId').anyOf(charIds).delete();
     for (const t of [db.story_sections, db.scenes, db.characters, db.character_relationships, db.dialogues, db.world_entries, db.timeline_events, db.production_items])
       await (t as any).where('movieId').equals(id).delete();
@@ -247,6 +250,7 @@ export class StudioRepository {
       await db.character_relationships.where('fromCharacterId').equals(c.id).delete();
       await db.character_relationships.where('toCharacterId').equals(c.id).delete();
       await db.dialogues.where('characterId').equals(c.id).modify({ characterId: null });
+      await db.universe_characters.where('characterId').equals(c.id).delete();
       await db.characters.delete(c.id);
       await this.touch(c.movieId);
     });
@@ -366,5 +370,126 @@ export class StudioRepository {
   async attachIdea(ideaId: number, movieId: number | null) {
     const idea = await db.ideas.get(ideaId);
     if (idea) await db.ideas.put({ ...idea, movieId, updatedAt: now() });
+  }
+
+  // ---------- Universes (movies and characters are linked, never copied, moved or deleted) ----------
+  async universes(): Promise<Universe[]> { return (await db.universes.toArray()).sort((a, b) => b.updatedAt - a.updatedAt); }
+  getUniverse(id: number) { return db.universes.get(id); }
+  private async touchUniverse(id: number) { await db.universes.update(id, { updatedAt: now() }); }
+
+  /** Creates a universe and connects the chosen movies (in the order given). */
+  async createUniverse(name: string, description = '', movieIds: number[] = []): Promise<number> {
+    return this.tx(async () => {
+      const id = await db.universes.add(forInsert(newUniverse({ name: name.trim() || 'Untitled Universe', description })));
+      await this.addMoviesTo(id, movieIds);
+      return id;
+    });
+  }
+  async updateUniverse(u: Universe) { await db.universes.put({ ...u, updatedAt: now() }); }
+
+  /** Deletes the universe and its links only. Returns what is needed to undo. */
+  async deleteUniverse(id: number): Promise<{ u: Universe; movies: UniverseMovie[]; chars: UniverseCharacter[] } | null> {
+    return this.tx(async () => {
+      const u = await db.universes.get(id); if (!u) return null;
+      const movies = await db.universe_movies.where('universeId').equals(id).toArray();
+      const chars = await db.universe_characters.where('universeId').equals(id).toArray();
+      await db.universe_movies.where('universeId').equals(id).delete();
+      await db.universe_characters.where('universeId').equals(id).delete();
+      await db.universes.delete(id);
+      return { u, movies, chars };
+    });
+  }
+  async restoreUniverse(x: { u: Universe; movies: UniverseMovie[]; chars: UniverseCharacter[] }) {
+    await this.tx(async () => {
+      await db.universes.put(x.u);
+      const movies = new Set(await db.movies.toCollection().primaryKeys());
+      const chars = new Set(await db.characters.toCollection().primaryKeys());
+      for (const l of x.movies) if (movies.has(l.movieId)) await db.universe_movies.put(l);
+      for (const l of x.chars) if (chars.has(l.characterId)) await db.universe_characters.put(l);
+    });
+  }
+
+  /** Connected movies in universe order (movies in the Trash are left out until restored). */
+  async universeMovies(universeId: number): Promise<{ link: UniverseMovie; movie: Movie }[]> {
+    const links = (await db.universe_movies.where('universeId').equals(universeId).toArray()).sort((a, b) => a.position - b.position || a.addedAt - b.addedAt);
+    const movies = new Map((await db.movies.bulkGet(links.map(l => l.movieId))).filter(Boolean).map(m => [m!.id, m!]));
+    return links.filter(l => movies.get(l.movieId)?.deletedAt == null && movies.has(l.movieId)).map(link => ({ link, movie: movies.get(link.movieId)! }));
+  }
+  /** Connected characters with their movie (characters of movies in the Trash are left out). */
+  async universeCharacters(universeId: number): Promise<{ link: UniverseCharacter; character: Character; movie: Movie }[]> {
+    const links = await db.universe_characters.where('universeId').equals(universeId).toArray();
+    const chars = (await db.characters.bulkGet(links.map(l => l.characterId))).filter(Boolean) as Character[];
+    const movies = new Map((await db.movies.bulkGet([...new Set(chars.map(c => c.movieId))])).filter(Boolean).map(m => [m!.id, m!]));
+    const byId = new Map(chars.map(c => [c.id, c]));
+    return links.map(link => ({ link, character: byId.get(link.characterId)!, movie: movies.get(byId.get(link.characterId)?.movieId ?? -1)! }))
+      .filter(x => x.character && x.movie && x.movie.deletedAt == null)
+      .sort((a, b) => a.character.name.localeCompare(b.character.name, undefined, { sensitivity: 'base' }));
+  }
+  /** Every universe with its counts (for lists). */
+  async universeSummaries(): Promise<{ u: Universe; movies: Movie[]; characters: number }[]> {
+    const out = [];
+    for (const u of await this.universes()) {
+      out.push({ u, movies: (await this.universeMovies(u.id)).map(x => x.movie), characters: (await this.universeCharacters(u.id)).length });
+    }
+    return out;
+  }
+  /** Universes a movie or a character belongs to. */
+  async universesOfMovie(movieId: number): Promise<Universe[]> {
+    const ids = (await db.universe_movies.where('movieId').equals(movieId).toArray()).map(l => l.universeId);
+    return ((await db.universes.bulkGet(ids)).filter(Boolean) as Universe[]).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  async universesOfCharacter(characterId: number): Promise<Universe[]> {
+    const ids = (await db.universe_characters.where('characterId').equals(characterId).toArray()).map(l => l.universeId);
+    return ((await db.universes.bulkGet(ids)).filter(Boolean) as Universe[]).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** Connects movies; ones already connected are skipped (no duplicates). Returns how many were added. */
+  async addMoviesTo(universeId: number, movieIds: number[]): Promise<number> {
+    return this.tx(async () => {
+      const have = await db.universe_movies.where('universeId').equals(universeId).toArray();
+      const linked = new Set(have.map(l => l.movieId));
+      let pos = Math.max(-1, ...have.map(l => l.position)); let n = 0;
+      for (const m of movieIds) {
+        if (linked.has(m) || !(await db.movies.get(m))) continue;
+        linked.add(m); await db.universe_movies.put({ universeId, movieId: m, position: ++pos, addedAt: now() }); n++;
+      }
+      if (n) await this.touchUniverse(universeId);
+      return n;
+    });
+  }
+  async removeMovieFrom(universeId: number, movieId: number) {
+    await this.tx(async () => { await db.universe_movies.delete([universeId, movieId]); await this.touchUniverse(universeId); });
+  }
+  async restoreMovieLink(l: UniverseMovie) { await this.tx(async () => { await db.universe_movies.put(l); await this.touchUniverse(l.universeId); }); }
+  async reorderUniverseMovies(universeId: number, orderedMovieIds: number[]) {
+    await this.tx(async () => {
+      for (let i = 0; i < orderedMovieIds.length; i++) await db.universe_movies.update([universeId, orderedMovieIds[i]], { position: i });
+      await this.touchUniverse(universeId);
+    });
+  }
+
+  /** Connects characters; ones already connected are skipped (no duplicates). Returns how many were added. */
+  async addCharactersTo(universeId: number, characterIds: number[]): Promise<number> {
+    return this.tx(async () => {
+      const linked = new Set((await db.universe_characters.where('universeId').equals(universeId).toArray()).map(l => l.characterId));
+      let n = 0;
+      for (const c of characterIds) {
+        if (linked.has(c) || !(await db.characters.get(c))) continue;
+        linked.add(c); await db.universe_characters.put({ universeId, characterId: c, addedAt: now() }); n++;
+      }
+      if (n) await this.touchUniverse(universeId);
+      return n;
+    });
+  }
+  async removeCharacterFrom(universeId: number, characterId: number) {
+    await this.tx(async () => { await db.universe_characters.delete([universeId, characterId]); await this.touchUniverse(universeId); });
+  }
+  async restoreCharacterLink(l: UniverseCharacter) { await this.tx(async () => { await db.universe_characters.put(l); await this.touchUniverse(l.universeId); }); }
+
+  /** Every active movie and every character of those movies (for the pickers). */
+  async allCharactersWithMovies(): Promise<{ character: Character; movie: Movie }[]> {
+    const movies = new Map((await this.activeMovies()).map(m => [m.id, m]));
+    return (await db.characters.toArray()).filter(c => movies.has(c.movieId)).map(c => ({ character: c, movie: movies.get(c.movieId)! }))
+      .sort((a, b) => a.movie.title.localeCompare(b.movie.title) || a.character.name.localeCompare(b.character.name, undefined, { sensitivity: 'base' }));
   }
 }

@@ -3,13 +3,16 @@ import JSZip from 'jszip';
 import { db, forInsert } from './db';
 import { ImageStore, imageName } from './images';
 import { SettingsService } from './settings';
-import { Character, CharacterStage, Dialogue, Idea, Movie, ordered, ProductionItem, Relationship, Scene, SceneCharacter, StorySectionRow, TimelineEvent, WorldEntry } from './models';
+import {
+  Character, CharacterStage, Dialogue, Idea, Movie, OMIT_WHEN_EMPTY, ordered, ProductionItem, Relationship, Scene, SceneCharacter, StorySectionRow, TimelineEvent,
+  Universe, WorldEntry,
+} from './models';
 import { Dates } from '../domain/utils';
 import { BackupFolder } from '../platform/backup-folder';
 
 import { isNativeApp } from '../platform/platform';
 /** Shown in Settings: the Android app shows its real version, the website adds "web". */
-export const APP_VERSION = isNativeApp ? '2.5.6' : '2.5.6-web';
+export const APP_VERSION = isNativeApp ? '2.5.7' : '2.5.7-web';
 export const FORMAT = 'cinema-studio-backup';
 export const ENTRY = 'cinema_studio_backup.json';
 const AUTO_INTERVAL = 12 * 60 * 60 * 1000;
@@ -19,8 +22,14 @@ export interface MovieBundle {
   movie: Movie; story: StorySectionRow[]; scenes: Scene[]; sceneCharacters: SceneCharacter[]; characters: Character[]; relationships: Relationship[];
   characterStages: CharacterStage[]; dialogues: Dialogue[]; world: WorldEntry[]; timeline: TimelineEvent[]; production: ProductionItem[]; ideas: Idea[];
 }
+/**
+ * A universe in a full backup (2.5.7+). Its movies and characters are named by their ids inside this same file, so
+ * they connect to the restored copies. Older versions of the app ignore this part.
+ */
+export interface UniverseBundle { universe: Universe; movies: { movieId: number; position: number }[]; characters: number[]; }
 export interface BackupFile {
   format: string; formatVersion: number; kind: 'project' | 'full'; createdAt: number; appVersion: string; movies: MovieBundle[]; looseIdeas: Idea[];
+  universes?: UniverseBundle[];
   /** Picture file name -> Base64 bytes, so posters and photos travel with the backup. */
   images: Record<string, string>;
 }
@@ -32,7 +41,9 @@ function fromB64(b64: string): Uint8Array { const s = atob(b64.replace(/\s/g, ''
 
 /** Drops null fields (the app writes backups without them) and keeps the app's field order. */
 function clean(table: string, row: any): any {
-  const o = ordered(table, row); for (const k of Object.keys(o)) if (o[k] === null) delete o[k]; return o;
+  const o = ordered(table, row); for (const k of Object.keys(o)) if (o[k] === null) delete o[k];
+  for (const k of OMIT_WHEN_EMPTY[table] ?? []) if (o[k] === '' || o[k] == null) delete o[k];
+  return o;
 }
 
 /**
@@ -92,9 +103,19 @@ export class BackupRepository {
     for (const m of active) { const b = await this.bundle(m.id); if (b) all.push(b); }
     const ids = new Set(all.map(b => b.movie.id));
     const loose = (await db.ideas.toArray()).filter(i => i.deletedAt == null && (i.movieId == null || !ids.has(i.movieId)));
+    const charIds = new Set(all.flatMap(b => b.characters.map(c => c.id)));
+    const universes: UniverseBundle[] = [];
+    for (const u of await db.universes.toArray()) {
+      universes.push({
+        universe: u,
+        movies: (await db.universe_movies.where('universeId').equals(u.id).toArray()).filter(l => ids.has(l.movieId)).sort((a, b) => a.position - b.position)
+          .map(l => ({ movieId: l.movieId, position: l.position })),
+        characters: (await db.universe_characters.where('universeId').equals(u.id).toArray()).filter(l => charIds.has(l.characterId)).map(l => l.characterId),
+      });
+    }
     return {
-      format: FORMAT, formatVersion: 1, kind: 'full', createdAt: Date.now(), appVersion: APP_VERSION, movies: all, looseIdeas: loose,
-      images: await this.collectImages(all, loose.map(i => i.imagePath).filter(Boolean) as string[]),
+      format: FORMAT, formatVersion: 1, kind: 'full', createdAt: Date.now(), appVersion: APP_VERSION, movies: all, looseIdeas: loose, universes,
+      images: await this.collectImages(all, [...loose.map(i => i.imagePath), ...universes.map(u => u.universe.coverPath)].filter(Boolean) as string[]),
     };
   }
 
@@ -110,6 +131,8 @@ export class BackupRepository {
         production: b.production.map(r => clean('production', r)), ideas: b.ideas.map(r => clean('ideas', r)),
       })),
       looseIdeas: file.looseIdeas.map(r => clean('ideas', r)),
+      // Only written when there are universes, so other backups stay exactly as before.
+      ...(file.universes?.length ? { universes: file.universes.map(u => ({ universe: clean('universes', u.universe), movies: u.movies, characters: u.characters })) } : {}),
       images: file.images,
     };
     return JSON.stringify(out, null, 4);
@@ -178,6 +201,11 @@ export class BackupRepository {
     return {
       format: FORMAT, formatVersion: file.formatVersion ?? 1, kind: file.kind ?? 'project', createdAt: file.createdAt ?? Date.now(), appVersion: file.appVersion ?? '',
       movies: (file.movies ?? []).map(b), looseIdeas: (file.looseIdeas ?? []).map((r: any) => ordered('ideas', r)), images: file.images ?? {},
+      universes: Array.isArray(file.universes) ? file.universes.filter((u: any) => u?.universe).map((u: any): UniverseBundle => ({
+        universe: ordered('universes', u.universe),
+        movies: (Array.isArray(u.movies) ? u.movies : []).filter((m: any) => typeof m?.movieId === 'number').map((m: any) => ({ movieId: m.movieId, position: Number(m.position) || 0 })),
+        characters: (Array.isArray(u.characters) ? u.characters : []).filter((c: any) => typeof c === 'number'),
+      })) : [],
     };
   }
 
@@ -194,6 +222,7 @@ export class BackupRepository {
     const img = (p: string | null) => (p ? imageMap.get(imageName(p)) ?? null : null);
     const titles: string[] = [];
     let ideaCount = 0;
+    const movieMap = new Map<number, number>(), charMap = new Map<number, number>();
     await db.transaction('rw', db.contentTables, async () => {
       if (replaceAll) { const t = Date.now(); for (const m of await db.movies.toArray()) if (m.deletedAt == null) await db.movies.update(m.id, { deletedAt: t }); }
       const existing = new Set((await db.movies.toArray()).filter(m => m.deletedAt == null).map(m => m.title.toLowerCase()));
@@ -202,10 +231,11 @@ export class BackupRepository {
         if (existing.has(title.toLowerCase())) title = `${title} (Restored ${Dates.date(file.createdAt)})`;
         existing.add(title.toLowerCase());
         const movieId = await db.movies.add(forInsert({ ...b.movie, id: 0, title, posterPath: img(b.movie.posterPath), deletedAt: null }));
+        movieMap.set(b.movie.id, movieId);
         titles.push(title);
         for (const s of b.story) await db.story_sections.put(forInsert({ ...s, id: 0, movieId }));
         const chars = new Map<number, number>();
-        for (const c of b.characters) chars.set(c.id, await db.characters.add(forInsert({ ...c, id: 0, movieId, photoPath: img(c.photoPath) })));
+        for (const c of b.characters) { const nc = await db.characters.add(forInsert({ ...c, id: 0, movieId, photoPath: img(c.photoPath) })); chars.set(c.id, nc); charMap.set(c.id, nc); }
         for (const st of b.characterStages) { const c = chars.get(st.characterId); if (c) await db.character_stages.add(forInsert({ ...st, id: 0, characterId: c, photoPath: img(st.photoPath) })); }
         const scenes = new Map<number, number>();
         for (const s of b.scenes) scenes.set(s.id, await db.scenes.add(forInsert({ ...s, id: 0, movieId })));
@@ -223,6 +253,24 @@ export class BackupRepository {
         for (const i of b.ideas) { await db.ideas.add(forInsert({ ...i, id: 0, movieId, imagePath: img(i.imagePath) })); ideaCount++; }
       }
       for (const i of file.looseIdeas) { await db.ideas.add(forInsert({ ...i, id: 0, movieId: null, imagePath: img(i.imagePath), deletedAt: null })); ideaCount++; }
+      // Universes join a universe of the same name if there is one (no duplicates), and connect the restored copies.
+      const byName = new Map((await db.universes.toArray()).map(u => [u.name.trim().toLowerCase(), u.id]));
+      for (const ub of file.universes ?? []) {
+        const key = ub.universe.name.trim().toLowerCase();
+        let uid = byName.get(key);
+        if (uid == null) { uid = await db.universes.add(forInsert({ ...ub.universe, id: 0, coverPath: img(ub.universe.coverPath) })); byName.set(key, uid); }
+        const have = await db.universe_movies.where('universeId').equals(uid).toArray();
+        let pos = Math.max(-1, ...have.map(l => l.position));
+        const linked = new Set(have.map(l => l.movieId));
+        for (const m of [...ub.movies].sort((a, b) => a.position - b.position)) {
+          const id = movieMap.get(m.movieId);
+          if (id != null && !linked.has(id)) { linked.add(id); await db.universe_movies.put({ universeId: uid, movieId: id, position: ++pos, addedAt: Date.now() }); }
+        }
+        for (const c of ub.characters) {
+          const id = charMap.get(c);
+          if (id != null) await db.universe_characters.put({ universeId: uid, characterId: id, addedAt: Date.now() });
+        }
+      }
     });
     return { movies: file.movies.length, ideas: ideaCount, titles };
   }

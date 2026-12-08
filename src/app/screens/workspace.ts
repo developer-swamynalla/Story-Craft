@@ -71,7 +71,7 @@ export const WORKSPACE_TABS = [
         <ng-template let-i>
           @switch (i) {
             @case (0) { <sc-overview-tab [movie]="m" [save]="save" (edit)="edit($event)" /> }
-            @case (1) { <sc-story-tab [movieId]="m.id" /> }
+            @case (1) { <sc-story-tab [movieId]="m.id" [movie]="m" /> }
             @case (2) { <sc-scene-list [movieId]="m.id" [screenplay]="true" /> }
             @case (3) { <sc-characters-tab [movieId]="m.id" /> }
             @case (4) { <sc-scene-list [movieId]="m.id" /> }

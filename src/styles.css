@@ -191,12 +191,25 @@ a { color: var(--primary); }
   font-size: 1rem; line-height: 1.5rem; color: var(--on-surface); caret-color: var(--primary); resize: none; }
 .soft-box textarea { overflow: hidden; display: block; }
 .soft-box input::placeholder, .soft-box textarea::placeholder { color: var(--on-surface-variant); opacity: .6; }
-.soft-picker { display: flex; align-items: center; border-radius: var(--r-field); background: var(--background); padding: 12px 8px 12px 14px;
-  cursor: pointer; min-width: 0; border: none; width: 100%; text-align: left; }
+.soft-picker { display: flex; align-items: center; gap: 8px; border-radius: var(--r-field); background: var(--background); padding: 0 8px 0 14px;
+  height: 50px; cursor: pointer; min-width: 0; border: 1px solid transparent; width: 100%; text-align: left; color: var(--on-surface);
+  font-size: 1rem; line-height: 1.5rem; transition: border-color .15s; }
+.soft-picker .ph { color: var(--on-surface-variant); opacity: .6; }
+.soft-picker:focus-visible, .soft-picker.open { outline: none; border: 1.5px solid var(--primary); }
+.soft-field.active > .lbl { color: var(--primary); }
+.caret { color: var(--on-surface-variant); transition: transform .18s ease; flex: none; }
+.open > .caret, .open .caret { transform: rotate(180deg); color: var(--primary); }
 
-/* Picker (outlined dropdown) */
-.picker { display: flex; align-items: center; gap: 4px; width: 100%; border-radius: var(--r-sm); background: var(--surface-container-low);
-  border: 1px solid var(--outline); padding: 10px 10px 10px 14px; cursor: pointer; text-align: left; min-width: 0; }
+/* Picker (outlined dropdown): the same box, label and focus ring as an outlined text field */
+.of.picker-of { align-items: center; height: 56px; padding: 0 10px 0 16px; cursor: pointer; text-align: left; border: none; background: transparent;
+  color: var(--on-surface); font-size: 1rem; line-height: 1.5rem; }
+.of.picker-of .pv { flex: 1 1 0; min-width: 0; }
+.of.picker-of.empty .pv { color: var(--on-surface-variant); }
+.of.picker-of:focus-visible { outline: none; }
+.of.picker-of.open > fieldset, .of.picker-of:focus-visible > fieldset { border: 2px solid var(--primary); }
+.of.picker-of.open > label, .of.picker-of:focus-visible > label { color: var(--primary); }
+.of.picker-of:hover > fieldset { border-color: var(--on-surface); }
+.of.picker-of.open:hover > fieldset { border-color: var(--primary); }
 
 /* Switch (M3) */
 .switch { position: relative; width: 52px; height: 32px; border-radius: 16px; border: 2px solid var(--outline); background: var(--surface-container-highest);
@@ -238,17 +251,36 @@ input[type=range].slider { width: 100%; accent-color: var(--primary); height: 32
 .dialog > .d-body { font-size: .875rem; line-height: 1.25rem; color: var(--on-surface-variant); overflow-y: auto; min-height: 0; flex: 1 1 auto;
   margin: 0 -24px; padding: 6px 24px 2px 24px; }
 .dialog > .d-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; flex-wrap: wrap; }
-.menu { position: fixed; z-index: 120; background: var(--surface-container); color: var(--on-surface); border-radius: var(--r-xs);
-  box-shadow: 0 3px 12px rgba(0,0,0,.2); padding: 8px 0; min-width: 112px; max-width: 320px; max-height: 70vh; overflow-y: auto; animation: fade .12s; }
-.menu-item { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; cursor: pointer; border: none; background: none;
-  width: 100%; text-align: left; font-size: .875rem; line-height: 1.25rem; color: var(--on-surface); }
-.menu-item:hover { background: color-mix(in srgb, var(--on-surface) 8%, transparent); }
+.menu-layer { position: fixed; inset: 0; z-index: 300; pointer-events: none; }
+.menu-catcher { position: fixed; inset: 0; pointer-events: auto; }
+.menu { position: fixed; z-index: 1; background: var(--surface-container-low, var(--surface-container)); color: var(--on-surface); border-radius: 14px;
+  border: 1px solid var(--outline-variant); box-shadow: 0 10px 30px rgba(0,0,0,.16), 0 2px 8px rgba(0,0,0,.08); padding: 6px; min-width: 180px;
+  max-width: min(360px, calc(100vw - 16px)); overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; visibility: hidden;
+  scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+.menu.fit { max-width: calc(100vw - 16px); }
+.menu.placed { visibility: visible; animation: menu-in .14s cubic-bezier(.2,0,0,1); transform-origin: top center; }
+.menu.placed.up { transform-origin: bottom center; }
+@keyframes menu-in { from { opacity: 0; transform: scale(.97) translateY(-4px); } }
+.menu.up.placed { animation-name: menu-in-up; }
+@keyframes menu-in-up { from { opacity: 0; transform: scale(.97) translateY(4px); } }
+.menu-item { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; cursor: pointer; border: none; background: none;
+  width: 100%; text-align: left; font-size: .9375rem; line-height: 1.25rem; color: var(--on-surface); border-radius: 10px; flex: none; }
+.menu-item:hover { background: color-mix(in srgb, var(--on-surface) 7%, transparent); }
+.menu-item:active { background: color-mix(in srgb, var(--on-surface) 11%, transparent); }
+.menu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.menu-item:disabled { opacity: .38; cursor: default; }
 .menu-item .mi { color: var(--on-surface-variant); }
-.menu-catcher { position: fixed; inset: 0; z-index: 119; }
+.menu-item.sel { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); font-weight: 600; }
+.menu-item.sel .mi, .menu-item .check { color: var(--primary); }
+.menu-item.danger, .menu-item.danger .mi { color: var(--error); }
+.menu-heading { font-size: .6875rem; line-height: 1rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--primary); padding: 8px 12px 4px; }
+.menu-divider { height: 1px; background: var(--outline-variant); margin: 6px 4px; }
 .sheet-scrim { position: fixed; inset: 0; background: rgba(0,0,0,.32); z-index: 100; display: flex; align-items: flex-end; justify-content: center; animation: fade .15s; }
 .sheet { background: var(--surface-container-low); color: var(--on-surface); border-radius: var(--r-xl) var(--r-xl) 0 0; width: 100%; max-width: 640px;
   padding: 0 0 calc(16px + var(--safe-bottom)) 0; max-height: 90%; overflow-y: auto; animation: up .22s ease-out; }
 @keyframes up { from { transform: translateY(40%); opacity: .4; } }
+.sheet.tall { height: 85%; max-height: 85%; display: flex; flex-direction: column; overflow: hidden; }
+.sheet.tall > .handle { flex: none; }
 .sheet .handle { width: 32px; height: 4px; border-radius: 2px; background: var(--on-surface-variant); opacity: .4; margin: 22px auto 16px auto; }
 .list-item { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 8px 24px; cursor: pointer; }
 .list-item:hover { background: color-mix(in srgb, var(--on-surface) 6%, transparent); }
@@ -339,3 +371,24 @@ button, a, .card.click, .chip, .navitem { touch-action: manipulation; }
 
 /* Room around a text box when it is scrolled above the keyboard. */
 input, textarea, [contenteditable] { scroll-margin-top: 72px; scroll-margin-bottom: 20px; }
+
+/* Text boxes grow with their text by themselves (no script runs while typing), where the browser supports it. */
+html.field-sizing textarea { field-sizing: content; }
+
+/*
+ * Android keyboard: the app reports its height as --kb instead of resizing the page, so opening it never
+ * re-lays out the whole screen. Screens, popups and sheets simply end above it.
+ */
+:root { --kb: 0px; }
+.app { bottom: var(--kb) !important; }
+.scrim, .sheet-scrim { bottom: var(--kb); }
+.toast-host { bottom: calc(96px + max(var(--safe-bottom), var(--kb))); }
+
+/* Long-press and tap feedback without a grey flash; inputs keep normal selection. */
+input, textarea { touch-action: manipulation; }
+
+/* Labels never break the field layout */
+.soft-field > .lbl, .of > label { user-select: none; }
+
+/* Visible focus for keyboard users (and none for taps) */
+.btn:focus-visible, .icon-btn:focus-visible, .chip:focus-visible, .card.click:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

@@ -3,7 +3,8 @@ import { db } from '../data/db';
 import { ImageStore } from '../data/images';
 import { PageSize, PageSizes, SettingsService } from '../data/settings';
 import { BackupRepository } from '../data/backup';
-import { Character, CharacterStage, KIND_LOOK, KIND_PERSONA, KIND_STAGE, Movie, ProjectStatus, Scene, sectionLabel, STORY_SHOWN, CharacterCategory } from '../data/models';
+import { Character, CharacterStage, KIND_LOOK, KIND_PERSONA, KIND_STAGE, Movie, ProjectStatus, Scene, CharacterCategory } from '../data/models';
+import { detailsSummary, formatName, storyParts } from '../domain/formats';
 import { ScreenplayFormatter } from '../domain/screenplay';
 import { Dates, Files } from '../domain/utils';
 import { PdfCanvas, PdfColors, PdfStyle, PdfWriter } from './pdf';
@@ -96,8 +97,9 @@ export class ExportManager {
   }
 
   private metaPairs(m: Movie): [string, string][] {
-    return ([['Genre', m.genre], ['Language', m.language], ['Format', m.format], ['Runtime', m.runtimeMinutes != null ? `${m.runtimeMinutes} minutes` : ''],
-      ['Status', ProjectStatus[m.status]], ['Target audience', m.targetAudience], ['Theme', m.theme]] as [string, string][]).filter(p => p[1].trim());
+    // The format's own details (seasons, interval, song…) follow the format, in its words.
+    return ([['Genre', m.genre], ['Language', m.language], ['Format', formatName(m.format)], ...detailsSummary(m),
+      ['Status', ProjectStatus[m.status]], ['Target audience', m.targetAudience], ['Theme', m.theme]] as [string, string][]).filter(p => (p[1] ?? '').trim());
   }
   private prose(m: Movie): [string, string][] {
     return ([['Logline', m.logline], ['Story Concept', m.concept], ['Short Synopsis', m.shortSynopsis], ['Detailed Synopsis', m.detailedSynopsis]] as [string, string][])
@@ -112,9 +114,9 @@ export class ExportManager {
     for (const [k, v] of this.metaPairs(m)) s += `${k}: ${v}\n`;
     s += '\n';
     for (const [k, v] of this.prose(m)) s += k.toUpperCase() + '\n' + v + '\n\n';
-    for (const sec of STORY_SHOWN) {
-      const c = sections.get(sec)?.content ?? '';
-      if (c.trim()) { const l = sectionLabel(sec); s += l.toUpperCase() + '\n' + '-'.repeat(l.length) + '\n' + c.trim() + '\n\n'; }
+    for (const p of storyParts(m, x => !!sections.get(x)?.content.trim())) {
+      const c = sections.get(p.key)?.content ?? '';
+      if (c.trim()) { const l = p.label; s += l.toUpperCase() + '\n' + '-'.repeat(l.length) + '\n' + c.trim() + '\n\n'; }
     }
     return s;
   }
@@ -146,9 +148,9 @@ export class ExportManager {
       w.space(16);
     }
     for (const [k, v] of this.prose(m)) { w.keep(60); w.text(k.toUpperCase(), h); w.space(6); w.text(v.trim(), body, { spacingMult: 1.25 }); w.space(18); }
-    for (const s of STORY_SHOWN) {
-      const c = sections.get(s)?.content ?? '';
-      if (c.trim()) { w.keep(60); w.text(sectionLabel(s).toUpperCase(), h); w.space(6); w.text(c.trim(), body, { spacingMult: 1.25 }); w.space(18); }
+    for (const p of storyParts(m, x => !!sections.get(x)?.content.trim())) {
+      const c = sections.get(p.key)?.content ?? '';
+      if (c.trim()) { w.keep(60); w.text(p.label.toUpperCase(), h); w.space(6); w.text(c.trim(), body, { spacingMult: 1.25 }); w.space(18); }
     }
     if (m.directorNotes.trim()) { w.keep(60); w.text("DIRECTOR'S NOTES", h); w.space(6); w.text(m.directorNotes.trim(), body, { spacingMult: 1.25 }); }
     return w.finish();
@@ -187,7 +189,7 @@ export class ExportManager {
       w.space(lineH * 3); w.text('Written by', p, { align: 'CENTER' }); w.space(lineH);
       w.text(author.trim() || ' ', p, { align: 'CENTER' });
       w.space(260);
-      w.text([m.genre, m.language, m.format].filter(x => x.trim()).join(' · ') + '\n' + Dates.date(Date.now()), { size: 10, font: 'MONO' });
+      w.text([m.genre, m.language, formatName(m.format)].filter(x => x.trim()).join(' · ') + '\n' + Dates.date(Date.now()), { size: 10, font: 'MONO' });
     }
     w.newPage();
     const cw = w.contentWidth;

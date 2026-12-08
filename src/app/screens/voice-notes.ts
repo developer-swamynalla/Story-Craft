@@ -4,13 +4,13 @@ import { SettingsService } from '../data/settings';
 import { StudioRepository } from '../data/studio';
 import { plural, TextStats } from '../domain/utils';
 import { copyToClipboard, deviceWord, isIos, isNativeApp, showToast } from '../platform/platform';
-import { AutosizeDirective, Dialog, EnglishLettersButton } from '../ui/common';
+import { AutosizeDirective, Dialog, EnglishLettersButton, ScValue } from '../ui/common';
 import { Nav } from '../ui/nav';
 import { Dictation, VOICE_LANGUAGES, voiceLanguageName, voiceProblemText } from '../voice/dictation';
 
 /** Speak, see the text, then copy it anywhere or keep it as an idea. */
 @Component({
-  selector: 'sc-voice-notes', standalone: true, imports: [AutosizeDirective, EnglishLettersButton, Dialog],
+  selector: 'sc-voice-notes', standalone: true, imports: [AutosizeDirective, EnglishLettersButton, Dialog, ScValue],
   template: `<div class="screen">
     <div class="topbar">
       <button class="icon-btn" aria-label="Back" (click)="d.cancel(); nav.back()"><span class="mi">arrow_back</span></button>
@@ -34,7 +34,7 @@ import { Dictation, VOICE_LANGUAGES, voiceLanguageName, voiceProblemText } from 
         <div [class]="d.listening() && d.partial() ? 'body-large c-surface' : 'body-medium c-variant'" style="text-align:center">{{hint()}}</div>
         <div class="card pad" style="width:100%">
           <div class="of r12" style="border-radius:4px"><fieldset><legend></legend></fieldset>
-            <div class="in-wrap"><textarea [autosize]="7" [value]="text()" (input)="text.set($any($event.target).value)"
+            <div class="in-wrap"><textarea [autosize]="7" [scValue]="text()" (input)="text.set($any($event.target).value)"
               placeholder="Converted text will appear here. You can also edit it." aria-label="Converted text"></textarea></div></div>
           @if (!d.listening()) { <div style="margin-top:8px"><sc-english-letters [text]="text()" (changed)="text.set($event)" /></div> }
           <div class="body-small c-variant" style="margin-top:6px">{{words()}}</div>
