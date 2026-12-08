@@ -422,3 +422,25 @@ input, textarea { touch-action: manipulation; }
 
 /* Visible focus for keyboard users (and none for taps) */
 .btn:focus-visible, .icon-btn:focus-visible, .chip:focus-visible, .card.click:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---------- Popups, 2.5.13: drag-down to close, handle, glassy close button, spring-in ---------- */
+.scrim, .sheet-scrim { background: rgba(8,14,12,.5); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+.dialog, .sheet { border-radius: 28px 28px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.6);
+  animation: sheet-in .42s cubic-bezier(.2,.9,.25,1.08); will-change: transform; }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+.dialog > .handle, .sheet > .handle { width: 40px; height: 5px; border-radius: 3px; background: var(--outline-variant-strong); margin: 10px auto 0 auto; flex: none; cursor: grab; }
+.sheet > .handle { margin-bottom: 12px; }
+.dialog > .d-title { padding-top: 10px; font-weight: 700; letter-spacing: -.01em; border-bottom-color: color-mix(in srgb, var(--outline-variant) 70%, transparent); }
+.sheet .s-title { font-weight: 700; letter-spacing: -.01em; border-bottom-color: color-mix(in srgb, var(--outline-variant) 70%, transparent); }
+.d-close { top: -50px; background: rgba(20,26,23,.55); color: #fff; border: 1px solid rgba(255,255,255,.28);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 6px 18px rgba(0,0,0,.25);
+  animation: close-in .35s .08s both cubic-bezier(.2,.9,.25,1.2); transition: transform .12s; }
+.d-close:active { transform: translateX(-50%) scale(.9); }
+@keyframes close-in { from { opacity: 0; transform: translateX(-50%) translateY(12px) scale(.6); } }
+.d-actions .btn { border-radius: 14px; transition: transform .1s, box-shadow .15s; }
+.d-actions .btn:active:not(:disabled) { transform: scale(.98); }
+.d-actions .btn:last-child:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 88%, white), var(--primary));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 32%, transparent); }
+.d-actions .btn.danger:last-child:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--error) 88%, white), var(--error));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--error) 30%, transparent); }
+html.dark .dialog, html.dark .sheet { box-shadow: 0 -12px 40px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06); }

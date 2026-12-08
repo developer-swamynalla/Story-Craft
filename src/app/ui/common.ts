@@ -693,6 +693,99 @@ export class Portal implements OnDestroy {
   ngOnDestroy() { this.el.remove(); }
 }
 
+/**
+ * Drag a popup down to close it. A drag starts on the top strip (handle and title) or, on touch, anywhere in the
+ * popup when its content is scrolled to the top and the finger moves down. The popup follows the finger and the
+ * backdrop fades; letting go past a third of its height (or with a quick flick) closes it, otherwise it springs back.
+ */
+@Directive({ selector: '[scDragClose]', standalone: true })
+export class DragClose implements OnDestroy {
+  readonly scDragClose = output<void>();
+  private el = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
+  private startY = 0; private startX = 0; private lastY = 0; private lastT = 0; private v = 0;
+  private dragging = false; private armed = false; private pointerId: number | null = null;
+  private readonly onTouchStart = (e: TouchEvent) => this.begin(e.touches[0].clientX, e.touches[0].clientY, e.target as HTMLElement, true);
+  private readonly onTouchMove = (e: TouchEvent) => { if (this.move(e.touches[0].clientX, e.touches[0].clientY) && e.cancelable) e.preventDefault(); };
+  private readonly onTouchEnd = () => this.end();
+  private readonly onPointerDown = (e: PointerEvent) => {
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    if (!this.inTopStrip(e.clientY, e.target as HTMLElement)) return;
+    this.begin(e.clientX, e.clientY, e.target as HTMLElement, false); this.pointerId = e.pointerId;
+  };
+  private readonly onPointerMove = (e: PointerEvent) => { if (this.pointerId === e.pointerId) this.move(e.clientX, e.clientY); };
+  private readonly onPointerUp = (e: PointerEvent) => { if (this.pointerId === e.pointerId) { this.pointerId = null; this.end(); } };
+
+  constructor() {
+    this.el.addEventListener('touchstart', this.onTouchStart, { passive: true });
+    this.el.addEventListener('touchmove', this.onTouchMove, { passive: false });
+    this.el.addEventListener('touchend', this.onTouchEnd);
+    this.el.addEventListener('touchcancel', this.onTouchEnd);
+    this.el.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointerup', this.onPointerUp);
+  }
+  ngOnDestroy() {
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerUp);
+  }
+  private inTopStrip(y: number, t: HTMLElement) {
+    if (t.closest('.d-close')) return false;
+    return y - this.el.getBoundingClientRect().top < 64 || !!t.closest('.handle, .d-title, .s-title');
+  }
+  private begin(x: number, y: number, target: HTMLElement, touch: boolean) {
+    this.dragging = false; this.armed = false;
+    if (target.closest('.d-close, .menu, input, textarea, select, [contenteditable=true]')) return;
+    if (!this.inTopStrip(y, target)) {
+      // Elsewhere only on touch, and only when nothing between the finger and the popup is scrolled down.
+      if (!touch) return;
+      for (let p: HTMLElement | null = target; p && p !== this.el; p = p.parentElement) {
+        if (p.scrollTop > 0) return;
+        if (p instanceof HTMLTextAreaElement && p.scrollHeight > p.clientHeight) return;
+      }
+      if (this.el.scrollTop > 0) return;
+    }
+    this.armed = true; this.startX = x; this.startY = y; this.lastY = y; this.lastT = performance.now(); this.v = 0;
+  }
+  /** Returns true while the popup is being dragged (so the page doesn't scroll). */
+  private move(x: number, y: number): boolean {
+    if (!this.armed) return false;
+    const dy = y - this.startY, dx = x - this.startX;
+    if (!this.dragging) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { this.armed = false; return false; }
+      if (dy < -6) { this.armed = false; return false; }
+      if (dy < 8) return false;
+      this.dragging = true;
+      this.el.style.transition = 'none';
+      (document.activeElement as HTMLElement | null)?.blur?.();
+    }
+    const now = performance.now(); this.v = (y - this.lastY) / Math.max(1, now - this.lastT); this.lastY = y; this.lastT = now;
+    const d = Math.max(0, dy);
+    this.el.style.transform = `translateY(${d}px)`;
+    this.fade(d / Math.max(200, this.el.offsetHeight));
+    return true;
+  }
+  private end() {
+    if (!this.dragging) { this.armed = false; return; }
+    this.dragging = false; this.armed = false;
+    const d = Math.max(0, this.lastY - this.startY), h = this.el.offsetHeight;
+    const close = d > Math.min(160, h / 3) || (this.v > 0.6 && d > 30);
+    this.el.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
+    if (close) {
+      this.el.style.transform = `translateY(${h + 40}px)`; this.fade(1, true);
+      setTimeout(() => this.scDragClose.emit(), 200);
+    } else {
+      this.el.style.transform = ''; this.fade(0, true);
+      setTimeout(() => { this.el.style.transition = ''; }, 240);
+    }
+  }
+  private fade(p: number, animate = false) {
+    const scrim = this.el.closest('.scrim, .sheet-scrim') as HTMLElement | null;
+    if (!scrim) return;
+    scrim.style.transition = animate ? 'background-color .22s' : 'none';
+    scrim.style.backgroundColor = p <= 0 ? '' : `rgba(0,0,0,${(0.45 * (1 - Math.min(1, p))).toFixed(3)})`;
+  }
+}
+
 /** True when [el] is the top-most open popup or sheet (so Escape / Back closes only that one). */
 export function isTopOverlay(el: Element | null): boolean {
   const all = document.querySelectorAll('body > .scrim, body > .sheet-scrim, body > .viewer-host');
@@ -709,10 +802,11 @@ export function isTopOverlay(el: Element | null): boolean {
  * close button does the same.
  */
 @Component({
-  selector: 'sc-dialog', standalone: true, imports: [Portal],
+  selector: 'sc-dialog', standalone: true, imports: [Portal, DragClose],
   template: `<div #scrim scPortal class="scrim" (click)="dismiss.emit()">
-    <div class="dialog" [class.narrow]="narrow()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [style.max-width.px]="maxWidth()">
+    <div class="dialog" [class.narrow]="narrow()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [style.max-width.px]="maxWidth()" (scDragClose)="dismiss.emit()">
       <button type="button" class="d-close" aria-label="Close" (click)="dismiss.emit()"><span class="mi">close</span></button>
+      <div class="handle" aria-hidden="true"></div>
       @if (title()) { <div class="d-title">{{title()}}</div> }
       <div class="d-body"><ng-content /></div>
       <div class="d-actions"><ng-content select="[actions]" /></div>
@@ -1078,8 +1172,8 @@ export class Reorder {
 
 /** A bottom sheet (scrim, rounded top, round close button above it). Tapping outside or Escape closes it. */
 @Component({
-  selector: 'sc-sheet', standalone: true, imports: [Portal],
-  template: `<div #scrim scPortal class="sheet-scrim" (click)="dismiss.emit()"><div class="sheet-holder" [class.tall]="tall()" (click)="$event.stopPropagation()">
+  selector: 'sc-sheet', standalone: true, imports: [Portal, DragClose],
+  template: `<div #scrim scPortal class="sheet-scrim" (click)="dismiss.emit()"><div class="sheet-holder" [class.tall]="tall()" (click)="$event.stopPropagation()" (scDragClose)="dismiss.emit()">
     <button type="button" class="d-close" aria-label="Close" (click)="dismiss.emit()"><span class="mi">close</span></button>
     <div class="sheet" [class.tall]="tall()" role="dialog" aria-modal="true"><div class="handle"></div><ng-content /></div></div></div>`,
 })
