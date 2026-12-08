@@ -131,7 +131,7 @@ export function tidySpoken(before: string, heard: string): string {
         }
       </div>
       <div actions>
-        <button class="btn text" (click)="cancel()">Cancel</button>
+        <button class="btn text d-cancel" (click)="cancel()">Cancel</button>
         <button class="btn filled" [disabled]="!shown().trim()" (click)="ok()">OK</button>
       </div>
     </sc-dialog>

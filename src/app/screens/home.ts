@@ -11,6 +11,7 @@ import { EmptyState, ProfileAvatar, WindowSize } from '../ui/common';
 import { Nav, TopRoute } from '../ui/nav';
 import { showToast } from '../platform/platform';
 import { MovieRow } from './movie-parts';
+import { VoiceNotesSheet } from './voice-notes';
 import { ProjectStatus } from '../data/models';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -114,7 +115,7 @@ function greeting(): string {
 }
 
 @Component({
-  selector: 'sc-home', standalone: true, imports: [NgTemplateOutlet, ProfileAvatar, SyncPausedBanner, StudioSummary, EmptyState, MovieRow],
+  selector: 'sc-home', standalone: true, imports: [NgTemplateOutlet, ProfileAvatar, SyncPausedBanner, StudioSummary, EmptyState, MovieRow, VoiceNotesSheet],
   template: `
   <div class="screen">
     <div class="header" [class.shadow]="scrolled() && !win.tablet()" [class.tab]="win.tablet()">
@@ -126,7 +127,7 @@ function greeting(): string {
           </div>
           <button class="search grow" style="margin:0 10px 0 16px" (click)="nav.go(['/search'])" aria-label="Search everything">
             <span class="mi s20 c-primary">search</span><span class="body-medium c-variant ellipsis">Search stories, scenes, characters…</span></button>
-          <button class="round" aria-label="Voice to text" (click)="nav.go(['/voice'])"><span class="mi">mic</span></button>
+          <button class="round" aria-label="Voice to text" (click)="voiceOpen.set(true)"><span class="mi">mic</span></button>
         </div>
       } @else {
         <div class="row">
@@ -134,7 +135,7 @@ function greeting(): string {
           <div class="col grow" style="margin:0 8px 0 12px">
             <div class="title-large ellipsis">Hello {{name()}}!</div><div class="body-small c-variant ellipsis">{{greet}}</div>
           </div>
-          <button class="round" aria-label="Voice to text" (click)="nav.go(['/voice'])"><span class="mi">mic</span></button>
+          <button class="round" aria-label="Voice to text" (click)="voiceOpen.set(true)"><span class="mi">mic</span></button>
         </div>
         <button class="search w-full" style="margin-top:12px" (click)="nav.go(['/search'])" aria-label="Search everything">
           <span class="mi s20 c-primary">search</span><span class="body-medium c-variant ellipsis">Search stories, scenes, characters…</span></button>
@@ -210,6 +211,7 @@ function greeting(): string {
       <button class="btn filled" (click)="newMovie()">Create a movie</button>
     </sc-empty>
   </ng-template>
+  @if (voiceOpen()) { <sc-voice-notes (dismiss)="voiceOpen.set(false)" /> }
   `,
   styles: [`
     .header { background: var(--background); padding: calc(var(--safe-top) + 10px) 16px 12px 16px; position: relative; z-index: 2; transition: box-shadow .2s; flex: none; }
@@ -247,6 +249,7 @@ export class HomeScreen {
   last = computed(() => this.lastOpened() ?? this.movies()?.[0] ?? null);
   favs = computed(() => (this.movies() ?? []).filter(m => m.isFavorite));
   scrolled = signal(false);
+  voiceOpen = signal(false);
   recent(n: number) { return (this.movies() ?? []).slice(0, n); }
   lastLine(l: Movie) {
     return l.lastOpenedAt > 0 ? `${ProjectStatus[l.status]} · opened ${Dates.relative(l.lastOpenedAt)}` : `${ProjectStatus[l.status]} · edited ${Dates.relative(l.updatedAt)}`;

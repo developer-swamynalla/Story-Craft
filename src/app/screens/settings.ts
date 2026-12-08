@@ -262,7 +262,7 @@ Combine keeps everything from both. If both devices have copies of the same movi
   @if (confirmOff()) {
     <sc-dialog title="Turn off sync?" [narrow]="true" (dismiss)="confirmOff.set(false)">
       <div>Your stories stay on this {{device}} and in your Drive. This {{device}} just stops syncing until you sign in again.</div>
-      <div actions><button class="btn text" (click)="confirmOff.set(false)">Cancel</button><button class="btn text" (click)="turnOff()">Turn off</button></div>
+      <div actions><button class="btn text d-cancel" (click)="confirmOff.set(false)">Cancel</button><button class="btn text" (click)="turnOff()">Turn off</button></div>
     </sc-dialog>
   }`,
 })
@@ -327,7 +327,7 @@ export class DriveSyncCard {
       </div>
       <div actions>
         @if (f.kind === 'full') { <button class="btn text danger" (click)="confirmReplace.set(true)">Replace</button> }
-        <button class="btn text" (click)="finish()">Cancel</button>
+        <button class="btn text d-cancel" (click)="finish()">Cancel</button>
         <button class="btn text" (click)="run(false)">Add to library</button>
       </div>
     </sc-dialog>

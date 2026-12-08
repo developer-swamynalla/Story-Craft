@@ -5,18 +5,8 @@ import { ExportedFile, ExportKinds, ExportManager, ExportRequest } from '../expo
 import { copyToClipboard, deviceWord, saveFile, shareFile, showToast } from '../platform/platform';
 import { Dialog, Field, isTopOverlay, LocalImage, Picker, Portal } from '../ui/common';
 
-/** A bottom sheet (scrim, rounded top, drag handle). Tapping outside or Escape closes it. */
-@Component({
-  selector: 'sc-sheet', standalone: true, imports: [Portal],
-  template: `<div #scrim scPortal class="sheet-scrim" (click)="dismiss.emit()"><div class="sheet" [class.tall]="tall()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
-    <div class="handle"></div><ng-content /></div></div>`,
-})
-export class Sheet {
-  tall = input(false);
-  dismiss = output<void>();
-  @ViewChild('scrim') scrim?: ElementRef<HTMLElement>;
-  @HostListener('document:keydown.escape') esc() { if (isTopOverlay(this.scrim?.nativeElement ?? null)) this.dismiss.emit(); }
-}
+export { Sheet } from '../ui/common';
+import { Sheet } from '../ui/common';
 
 const iconFor = (ext: string) => (ext === 'pdf' ? 'picture_as_pdf' : ext === 'json' ? 'code' : ext === 'zip' ? 'folder_zip' : 'description');
 
@@ -127,7 +117,7 @@ export class DialogueCard {
       <div class="row"><span class="grow body-large c-surface">Favourite</span><button class="switch" [class.on]="fav()" role="switch" (click)="fav.set(!fav())"></button></div>
     </div>
     <div actions>
-      <button class="btn text" (click)="dismiss.emit()">Cancel</button>
+      <button class="btn text d-cancel" (click)="dismiss.emit()">Cancel</button>
       <button class="btn text" [disabled]="!text().trim()" (click)="ok()">Save</button>
     </div>
   </sc-dialog>`,

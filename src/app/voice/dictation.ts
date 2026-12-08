@@ -67,6 +67,9 @@ export class Dictation {
 
   start(tag: string) {
     this.cancel();
+    // Speaking replaces typing: close the keyboard (the box keeps its cursor for where the words go).
+    const a = document.activeElement as HTMLElement | null;
+    if (a && (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || a.isContentEditable)) a.blur();
     this.problem.set(null);
     this.language.set(tag);
     if (isNativeApp) { this.startNative(tag); return; }
@@ -132,7 +135,14 @@ export class Dictation {
 
   /** Finish now and keep what was heard. */
   stop() {
-    if (isNativeApp) { NativeDictation.stop().catch(() => {}); return; } try { this.rec?.stop(); } catch { /* already stopped */ } }
+    if (isNativeApp) { this.listening.set(false); this.level.set(0); NativeDictation.stop().catch(() => {}); return; }
+    // Stop at once: keep the words heard so far instead of waiting for the speech service to wrap up.
+    const p = this.partial();
+    this.session++;
+    try { this.rec?.abort(); } catch { /* already stopped */ }
+    if (p) this.onText(p);
+    this.rec = null; this.partial.set(''); this.listening.set(false); this.stopLevel();
+  }
   cancel() {
     this.session++;
     if (isNativeApp) { if (activeNative === this) NativeDictation.cancel().catch(() => {}); this.partial.set(''); this.listening.set(false); this.level.set(0); return; }
